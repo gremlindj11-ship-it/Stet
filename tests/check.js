@@ -1,5 +1,5 @@
 /* Run with: node tests/check.js   (no packages needed)
-   Checks the note rules and the try-out summary. The browser screens are not covered here. */
+   Checks the note rules, the try-out summary and the patient copy. The browser screens are not covered here. */
 var fs=require("fs"), vm=require("vm"), path=require("path");
 var page=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
 var S={}; vm.createContext(S); vm.runInContext(/<script id="core">([\s\S]*?)<\/script>/.exec(page)[1],S);
@@ -65,4 +65,25 @@ var a=[{n:1,ms:20000,asked:null,neither:false,sugg:{sex:1,age:"5-17",event:8,out
 eq(S.tryCount(a),{kept:3,changed:1,removed:1,picked:2,blank:3},"counts");
 var t=S.tryText({answers:a,fb:{paper:"slower"}});
 eq(["2 of 10 notes done in 1 min 1 s","changed: event 8 Minor injury -> 7 Moderate injury; outcome 37 Follow-up -> blank","Answer: neither fits.","Compared with paper: slower","also 32 Minor proc."].map(function(x){return t.indexOf(x)>=0;}),[true,true,true,true,true],"result text");
+/* patient copy */
+var row=function(o){ var r={sex:2,age:"18-64",event:8,outcome:33,relation:40,procs:[27],prot:[],sub:null,t:new Date(2026,11,24,9,5).getTime()}; Object.keys(o||{}).forEach(function(k){r[k]=o[k];}); return r; };
+var part=function(r){ var o={}; S.copyParts(r).forEach(function(p){o[p.k]=p.text;}); return o; }, blanks={sex:null,age:null,event:null,outcome:null,relation:null,procs:[]};
+eq(part(row()),{event:"A minor injury.",done:"A minor procedure.",meds:"",next:"You can leave, but you need to be seen again.",where:"",back:""},"copy, minor injury");
+eq(part(row(blanks)),{event:"",done:"",meds:"",next:"",where:"",back:""},"copy with nothing confirmed stays blank");
+eq(S.copyBoxes(row(blanks)),"","no boxes, no box line");
+eq(S.copyBoxes(row()),"WHO form Ver 2019, box 8, 32, 37, 44","copy box numbers");
+/* every box has its own wording, except the two left blank on purpose (Other with no kind) and the two deaths */
+S.EVENTS.forEach(function(o){ if(o.id!==25) eq(part(row({event:o.id})).event.length>5,true,"wording for event "+o.id); });
+S.PROCS.forEach(function(o){ eq(part(row({procs:[o.id]})).done.length>5,true,"wording for procedure "+o.id); });
+S.OUTCOMES.forEach(function(o){ var dead=o.id===37||o.id===38; eq(S.copyAllowed(row({outcome:o.id})),!dead,"copy offered for outcome "+o.id); if(!dead) eq(part(row({outcome:o.id})).next.length>5,true,"wording for outcome "+o.id); });
+S.OTHER_KINDS.forEach(function(k){ eq(part(row({event:25,sub:k[0]})).event.length>5,k[0]!=="Something else","wording for "+k[0]); });
+eq(part(row({event:25})).event,"","Other with no kind is left for a pen");
+S.EXTRA_LABELS[1]="Dengue"; eq(part(row({event:102})).event,"Dengue.","an item the response named"); S.EXTRA_LABELS[1]="";
+/* protection never reaches the paper, by word or by number */
+S.PROT.forEach(function(o){ var r=row({prot:[o.id]}); eq([S.copyParts(r),S.copyBoxes(r)],[S.copyParts(row()),S.copyBoxes(row())],"protection "+o.id+" changes nothing on the slip"); eq(S.copyPrivate(r,""),"box","protection "+o.id+" keeps the note off"); });
+eq(S.copyPrivate(row(),"F 30 assaulted by husband, bruising, home"),"box","a note that reads as violence stays off even if no box was ticked");
+eq(S.copyPrivate(row(),"M 40 cut hand on glass, home"),"","an ordinary note can be added");
+["F 25 black eye, punched by partner","M 30 HIV pos, cough","F 19 took overdose of paracetamol","bruises, kicked by soldiers"].forEach(function(x){ eq(S.copyPrivate(row(),x)!=="",true,"private note: "+x); });
+eq(S.EXAMPLES.concat(S.TRYOUT).filter(function(x){return S.copyPrivate(row(),x.text);}).map(function(x){return x.label||x.id;}),["Pregnant, stab wound"],"ordinary example notes are not blocked");
+eq(S.copyDate(row().t),"24 Dec 2026, 09:05","date on the slip");
 console.log((n-bad)+" of "+n+" checks pass"); process.exit(bad?1:0);
