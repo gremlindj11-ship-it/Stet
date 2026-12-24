@@ -22,18 +22,20 @@ Open the page once with a connection. After that it works with no signal, and on
 - **Before you send.** The Report tab lists what is missing (no outcome, no relation, blank team details) before the day goes out.
 - **Paper and pooling.** Print the day's tally. Save the day as a file and add it on another phone, so a team can collate with no internet and no email.
 - Report tab: daily tally and exports, including two files in the column layout of MDS Maker Ver 2019WHO_2.02. These have not been tried against a coordination cell's import.
+- **Try-out.** [Open the page with `#tryout`](https://gremlindj11-ship-it.github.io/Stet/#tryout) for ten made-up notes on the ordinary capture screen. At the end the person sees a plain-text result and chooses whether to send it. No name, no score, nothing planted, and the answers stay on the phone. It is for informal feedback on the app. It is not the study, and it is not evidence that Stet helps.
 - Study tab: 12 placeholder cases, half with suggestions and half without, agreement by Randolph's free-marginal kappa. Modelled on Jafar, Sergeant and Lecky, Emerg Med J 2020;37:58. The cases here are placeholders, not the published ones.
 
 ## What it is not
 
 - Not validated. No real raters have used it.
 - Not a medical record. The UK EMT record is paper by design.
-- The rules are English only.
+- The rules are English only, and they miss things. On 40 made-up notes by a writer (an AI) who had not seen the rules, across sex, age, event, outcome and relation (200 boxes), the first scoring gave 141 right suggestions, 14 wrong and the rest left for the person. The rules were then corrected using those notes, so a later score on them would flatter Stet.
 
 ## Files
 
 - `index.html`: the whole app, one file.
 - `sw.js`: saves the page for use with no signal. Change `VERSION` in it whenever `index.html` changes, or phones keep the old copy.
+- `tests/check.js`: checks the note rules and the try-out result. Run `node tests/check.js`.
 - `manifest.webmanifest`, `icon*.png`, `icon.svg`: lets a phone install it.
 
 ## Where the ideas came from

@@ -261,6 +261,19 @@ table.kinds{border-collapse:collapse;margin:4px 0;font-size:14px}table.kinds td{
 .tl.cap span{font-size:14px}
 #setup-in{flex:1 1 180px;min-width:0}
 body.checkmode #confirm-all{display:none}
+.trybar{display:flex;align-items:center;gap:10px;font-size:12px;line-height:1.25;color:var(--muted);flex:1;min-width:0;justify-content:flex-end}
+.trybar b{font-size:16px;color:var(--ink);white-space:nowrap}
+.trybar span{min-width:0}
+@media (max-width:480px){.trybar span{display:none}.trybar b{flex:1;text-align:right}}
+.trybar button{flex:0 0 auto;min-height:36px;padding:2px 12px;font-size:14px;border-width:1.5px}
+body[data-view="tryout"] nav,body[data-view="tryout"] footer,body.trying nav,body.trying .brow,body.trying #try-panel{display:none}
+#v-tryout .panel{max-width:640px;margin:0 auto}
+#v-tryout ul{margin:10px 0;padding-left:20px}#v-tryout li{margin:7px 0}
+#v-tryout label{display:block;font-weight:700;margin:14px 0 5px}
+#v-tryout textarea{min-height:84px;resize:vertical}
+#v-tryout select{width:100%}
+#v-tryout #try-out{min-height:200px;font-size:14px}
+#v-tryout .primary{width:100%;min-height:52px}
 body[data-view="capture"] footer{display:none}
 body:not([data-view="capture"]) .brow select{display:none}
 @media (min-width:821px){body[data-view="capture"] .wrap{max-width:980px}.tl,.chip.tl{min-height:44px;font-size:16px}}
@@ -322,6 +335,7 @@ h1.logo svg{height:24px;width:auto;display:block}
     <a href="#report" data-tab="report">Report</a>
     <a href="#study" data-tab="study">Study</a>
   </nav>
+  <div class="trybar" id="trybar" hidden><b id="try-pos"></b><span>Made-up note. Tap a box to confirm or change it.</span><button type="button" id="try-stop">Stop</button></div>
 </header>
 <div class="brow"><p class="banner">Prototype. Synthetic cases only. Not a clinical tool.</p><select id="examples" aria-label="Load an example note"></select><button id="theme" type="button"></button></div>
 
@@ -358,6 +372,8 @@ h1.logo svg{height:24px;width:auto;display:block}
     <div id="sheet-list"></div>
   </div>
 </div>
+
+<section id="v-tryout" hidden><div class="panel" id="try-panel"></div></section>
 
 <section id="v-report" hidden>
   <div class="panel" style="margin-bottom:14px">
@@ -468,10 +484,10 @@ function shortName(id){return SHORT[id]||itemName(id);}
 /* Most patients in recent responses fall into "Other diagnosis". Keep what kind, so the day's
    tally can show it and the coordination cell can see what to name items 19 to 22 after. */
 var OTHER_ID=25;
-var OTHER_KINDS=[["Hypertension",/hypertens\w*|high blood pressure|\bhtn\b/i],["Diabetes",/diabet\w*|\bt[12]dm\b|insulin|metformin|high (?:blood )?sugar/i],["Cardiovascular disease",/angina|heart failure|\bihd\b|palpitation\w*/i],
-  ["Asthma or COPD",/\bcopd\b|chronic bronchitis|inhaler|stable asthma/i],["Muscle or joint pain",/back pain|joint pain|arthritis|knee pain|neck pain|musculoskeletal|\bmsk\b/i],["Epilepsy",/epilep\w*/i],
-  ["Stomach or gut",/gastritis|dyspepsia|heartburn|reflux|constipat\w*|epigastric/i],["Eye or ear",/conjunctivitis|red eye|ear ?ache|otitis/i],["Pregnancy check",/antenatal|\banc\b/i],
-  ["Urinary",/\buti\b|dysuria|urinary/i],["Headache",/headache|migraine/i],["Medicines ran out",/refill|ran out of|lost (?:his |her |their )?(?:tablets|medic\w*)/i],["Something else",null]];
+var OTHER_KINDS=[["Hypertension",/hypertens\w*|(?:high|raised) (?:blood pressure|bp)\b|\bhtn\b|\bbp (?:tablets|tabs|meds|pills)|amlodipine|ramipril/i],["Diabetes",/diabet\w*|\bt[12]dm\b|insulin|metformin|high (?:blood )?sugar/i],["Cardiovascular disease",/angina|heart failure|\bihd\b|palpitation\w*/i],
+  ["Asthma or COPD",/\bcopd\b|chronic bronchitis|inhaler|stable asthma/i],["Muscle or joint pain",/(?:back|joint|knee|neck|shoulder|hip) (?:pain|ache)|backache|\w*arthritis|musculoskeletal|\bmsk\b/i],["Epilepsy",/epilep\w*/i],
+  ["Stomach or gut",/gastritis|dyspepsia|heartburn|reflux|constipat\w*|epigastric/i],["Eye or ear",/conjunctivitis|(?:red|sticky) eyes?|ear ?(?:ache|pain)|otitis/i],["Pregnancy check",/antenatal|\banc\b|baby moving|pregnancy check/i],
+  ["Urinary",/\buti\b|dysuria|urinary|burn\w* (?:when|on) (?:pass|urin|pee)\w*/i],["Headache",/headache|migraine/i],["Medicines ran out",/refill|(?:ran|run|running) out of(?! breath)|repeat (?:script|prescription)|lost (?:his |her |their |all )?(?:tablets|medic\w*|meds)/i],["Something else",null]];
 /* offline recommendation helpers */
 function outcomePrior(ev){ if(ev===4||ev===5||ev===6) return [35,34]; if(ev===19||ev===20) return [34,35]; if(ev===7) return [33,32]; return [32,33]; }
 var PROFILES={
@@ -567,44 +583,62 @@ var FLAG_POLY="<b>More than one major region.</b> Pick the one that drives care.
 function band(y){return y<1?"<1":y<5?"1-4":y<18?"5-17":y<65?"18-64":"65+";}
 function classify(note){
   var t=note||"", ev=[], out={sex:null,age:null,years:null,event:null,procs:[],outcome:null,relation:null,prot:[],evidence:ev,flag:"",alts:[],why:{}}, cf="sex";
-  function hit(re){var m=re.exec(t);if(m){ev.push(m[0]);(out.why[cf]=out.why[cf]||[]).push(m[0]);return m;}return null;}
-  // sex
+  /* Words just before a match that turn it round. Sex and age are never negated ("No allergies F 30"). English only. */
+  var NEG={
+    event:/\b(?:(?:no|denies|denied|without|nil)\s+(?:(?:evidence|signs?|symptoms?) of\s+)?(?!(?:allerg|pmh|med|regular|improv|better|relief|inhaler|insulin|tablet|appetite)\w*\s)(?:[\w-]+\s+)?(?:n?or\s+(?:[\w-]+\s+)?)?|(?:not|never)\s+(?:an?\s+)?|(?:pmh|previous|prev)\s+(?:[\w-]+\s+)?)$/i,
+    outcome:/\b(?:not\s+(?:for\s+|being\s+|yet\s+)?|no need (?:to|for)\s+|declined\s+)$/i,
+    relation:/\bnot\s+$/i
+  };
+  NEG.procs=NEG.prot=NEG.event;
+  function find(re){
+    var g=new RegExp(re.source,re.flags.indexOf("g")<0?re.flags+"g":re.flags), neg=NEG[cf], m;
+    while((m=g.exec(t))){ if(!neg||!neg.test(t.slice(Math.max(0,m.index-60),m.index))) return m; if(!m[0]) g.lastIndex++; }
+    return null;
+  }
+  function hit(re){var m=find(re);if(m){var w=m[0].replace(/^[\s.,;:+&]+/,"");ev.push(w);(out.why[cf]=out.why[cf]||[]).push(w);return m;}return null;}
+  // sex. "28F" and "34M" count only where a patient would be introduced, so "fell 3m from roof" and "fever 102F" do not
+  var NUM_SEX=/(?:^|[.,;]\s*|\b(?:pt|patient)\s+)(?:\d{1,2}\s?f|\d{2}\s?m)\b(?! (?:from|off|fall|high|height|drop|up|down|away|deep|then|walk))/i, byNum=find(NUM_SEX);
   if(/\bnot pregnant\b/i.test(t)){ if(hit(/\b(f|female|woman|girl|lady)\b/i)) out.sex=2; }
   else if(hit(/pregnan\w*|\b\d{1,2}\/40\b|gravid\w*/i)) out.sex=3;
-  else if(hit(/\b(f|female|woman|girl|lady)\b/i)) out.sex=2;
-  else if(hit(/\b(m|male|man|boy)\b/i)) out.sex=1;
+  else if(hit(/\b(f|female|woman|girl|lady)\b(?!\/u)|\bf\d{1,3}\b/i)||(byNum&&/f$/i.test(byNum[0])&&hit(NUM_SEX))) out.sex=2;
+  else if(hit(/\b(m|male|man|boy)\b|\bm\d{1,3}\b/i)||(byNum&&hit(NUM_SEX))) out.sex=1;
   // age
   cf="age";
-  var m=hit(/\b(\d{1,2})\s*(?:\/12\b|mo\b|months?\b)/i), yrs=null;
-  if(m) yrs=parseInt(m[1],10)/12;
-  else{
-    m=hit(/\b(?:m|f|male|female|man|woman|boy|girl)\s*,?\s*(\d{1,3})\b/i)||hit(/\b(\d{1,3})\s*(?:yo\b|y\/o\b|yrs?\b|years?\b|y\b)/i)||hit(/\baged?\s*(\d{1,3})\b/i);
-    if(m) yrs=parseInt(m[1],10);
-  }
+  /* An age written beside the sex wins, so "M 45, cough 2 months" is 45. Then "34M", then an age in years, then in months. */
+  var yrs=null, m, SX="(?:m|f|male|female|man|woman|boy|girl|lady)", UNIT="yo|y\\/o|yrs?|years?|y",
+    YRS_SEX=new RegExp("\\b(\\d{1,3})[\\s-]*(?:(?:"+UNIT+")(?:[\\s-]*old)?[\\s,]+"+SX+"|\\s(?:male|female|man|woman|boy|girl|lady))\\b(?!\\/u)","i"),
+    SEX_AGE=/\b(?:m|f|male|female|man|woman|boy|girl|baby|infant)\s*,?\s*(\d{1,3})(?!\d|\.\d|\/(?!12\b))(\s*-?\s*(?:\/12\b|mo\b|months?\b|m\b))?(?!\s*-?\s*(?:weeks?|wks?|days?|hours?|hrs?)\b)/i;
+  if((m=hit(YRS_SEX))) yrs=parseInt(m[1],10);
+  else if((m=hit(SEX_AGE))) yrs=parseInt(m[1],10)/(m[2]?12:1);
+  else if(byNum){ hit(NUM_SEX); yrs=parseInt(/\d+/.exec(byNum[0])[0],10); }
+  else if((m=hit(/\b(\d{1,2})[\s-]*(?:m|mo|months?)[\s-]old\b/i))) yrs=parseInt(m[1],10)/12;
+  else if(hit(/newborn|neonate|\b\d{1,2}[\s-]*(?:weeks?|wks?|days?)[\s-]old|\b(?:baby|infant)(?: boy| girl)?,?\s*\d{1,2}\s*(?:weeks?|wks?|days?|\/52|\/7)/i)) yrs=0;
+  else if((m=hit(/\b(\d{1,3})[\s-]*(?:yo\b|y\/o\b|yrs?\b|years?\b|y\b)/i)||hit(/\baged?\s*(\d{1,3})\b/i))) yrs=parseInt(m[1],10);
+  else if((m=hit(/\b(\d{1,2})\s*(?:\/12\b|mo\b|months?\b)/i))) yrs=parseInt(m[1],10)/12;
   if(yrs!==null&&yrs<=120){out.age=band(yrs);out.years=Math.floor(yrs);}
   // health event: trauma first
   cf="event";
   var maj=[];
-  if(hit(/gcs\s*(?:of\s*)?(?:[3-9]|1[0-2])\b|unequal pupils|skull|can'?t move (?:his |her |their )?legs|paraly\w*|spinal|no sensation|depressed fracture/i)) maj.push(4);
-  if(hit(/flail\w*|stab wound|rigid abdomen|penetrating|ha?emothorax|eviscerat\w*|tension pneumo\w*/i)) maj.push(5);
-  if(hit(/open (?:tib\S*|fem\S*|fracture|#)|pulseless|compartment|crush injury|mangled|limb[- ]threatening|traumatic amputation/i)) maj.push(6);
+  if(hit(/gcs\s*(?:of\s*)?(?:[3-9]|1[0-2])\b|unequal pupils|skull|can'?t move (?:his |her |their )?legs|paraly\w*|no power in (?:his |her |their |both )?legs|spinal (?:injur|cord|fract|#|tender)\w*|no sensation|depressed (?:skull )?fracture/i)) maj.push(4);
+  if(hit(/flail\w*|stab wound|rigid abdomen|penetrating|ha?emothorax|eviscerat\w*|pneumothorax|tension pneumo\w*|chest drain/i)) maj.push(5);
+  if(hit(/open (?:[\w\/]+ ){0,2}(?:tib\S*|fem\S*|fracture|#)|(?:femur|femoral|\bnof\b|hip) (?:fracture|#)|(?:fractured?|broken|#) (?:[\w-]+ ){0,2}(?:femur|\bnof\b|hip\b)|pulseless|compartment synd\w*|crush injury|degloving|mangled|limb[- ]threatening|traumatic amputation/i)) maj.push(6);
   var mod=hit(/ha?ematoma block|sedation|regional block|nerve block|ketamine|bier'?s? block/i);
-  var min=hit(/steri-?strips?|sprain\w*|abrasion|graze\w*|bruis\w*|light dressing|strapping|glued?\b|first aid/i);
-  var local=/sutur\w*|local ana?esth\w*|\bLA\b|lidocaine|lignocaine/.test(t);
+  var min=hit(/steri-?strips?|sprain\w*|tubigrip|abrasion|graze\w*|bruis\w*|(?:light|dry|simple|clean) dressing|clean(?:ed)?(?: and|,| \+| &) dress(?:ed|ing)|strapping|buddy[- ]?strap\w*|glued?\b|splinter|first aid/i);
+  var LOCAL=/[Ss]utur\w*|[Ss]titch\w*|[Ll]ocal ana?esth\w*|\bLA\b|[Ll]idocaine|[Ll]ignocaine/, local=!!find(LOCAL);
   var laMinor=!!PROFILES[profileId].laIsMinor; /* the 2019 definition counts local anaesthetic as minor; the 2016 draft left it between minor and moderate */
-  var generic=/lacerat|\blac\b|fractur|wound|injur|dislocat|crush|\bfell\b|\bfall\b|burn/i.test(t);
+  var generic=!!find(/lacerat\w*|\blacs?\b|\bcuts?\b(?! (?:down|off|road|by))|\bgash\w*|fractur\w*|#|broken (?:arm|leg|wrist|ankle|rib|finger|toe|nose|bone|collar)\w*|wound(?! check)\w*|injur\w*|dislocat\w*|crush(?:ed)?\b(?! (?:chest|central))|\bfell\b(?! (?:asleep|ill|unwell|pregnant))|\bfall\b|\bburn(?:s|t|ed)?\b(?! (?:when|on) (?:pass|urin|pee))|scald\w*|puncture\w*|dog bite|bitten by a dog|twisted/i);
   if(maj.length){out.event=maj[0]; out.alts=maj.slice(1); if(maj.length>1) out.flag=FLAG_POLY;}
   else if(mod&&min){out.event=7; out.alts=[8]; out.flag=FLAG_BOTH;}
   else if(mod){out.event=7; out.alts=[8];}
   else if(min){out.event=8; if(local&&!laMinor) out.flag=FLAG_LOCAL;}
-  else if(generic&&local&&laMinor){out.event=8; hit(/sutur\w*|local ana?esth\w*|\bLA\b|lidocaine|lignocaine/);}
+  else if(generic&&local&&laMinor){out.event=8; hit(LOCAL);}
   else if(generic){out.flag=local?FLAG_LOCAL:FLAG_SEV; out.alts=[8,7];}
   else{
-    var med=[[13,/measles|koplik/i],[14,/mening\w*|neck stiff\w*/i],[15,/tetanus|trismus|lockjaw/i],[16,/flaccid/i],[17,/ha?emorrhagic fever/i],[12,/jaundice\w*/i],
-     [11,/bloody diarrh\w*|blood in stools?|dysentery/i],[10,/diarrh\w*|loose stools?/i],[23,/obstructed labou?r|\bpph\b|postpartum ha?em\w*|eclamp\w*|antepartum/i],
-     [19,/appendic\w*|perforat\w*|strangulat\w*|peritonitis/i],[20,/asthma\w*|stemi|pulmonary embol\w*|poison\w*|overdose|seizure|\bdka\b|anaphyla\w*/i],
-     [9,/cough\w*|pneumonia|sore throat|respiratory infection|\buri\b|\blrti\b/i],[24,/\bmuac\b|wasting|malnutrition|\bsam\b/i],[22,/panic\w*|acute stress|psychosis|psychotic|suicid\w*/i],
-     [21,/rash|scabies|impetigo|fungal|cellulitis/i],[18,/fever|febrile|pyrexia/i]];
+    var med=[[13,/measles|koplik/i],[14,/mening\w*|neck stiff\w*/i],[15,/tetanus(?! (?:jab|booster|shot|vacc|tox|given|up to|status|utd|cover))|trismus|lockjaw/i],[16,/flaccid/i],[17,/ha?emorrhagic fever/i],[12,/jaundice\w*|yellow (?:eyes|skin|sclera\w*)/i],
+     [11,/bloody (?:loose )?(?:diarrh\w*|stools?|poo)|blood(?: and mucus|\+mucus)? in (?:the |his |her )?(?:stools?|poo)|dysentery/i],[10,/diarrh\w*|\bd ?(?:&|\+|and) ?v\b|(?:loose|watery|runny) (?:stools?|poos?|motions?)|gastroenteritis/i],[23,/obstructed labou?r|\bpph\b|postpartum ha?em\w*|eclamp\w*|antepartum|\bpv bleed\w*|miscarr\w*|retained placenta|waters broke/i],
+     [19,/appendic\w*|perforat\w*|strangulat\w*|peritonitis|acute abdomen|torsion|bowel obstruction/i],[20,/asthma\w*|stemi|heart attack|\bstroke\b|facial droop|pulmonary embol\w*|poison\w*|carbon monoxide|overdose|seizure\w*|convuls\w*|\bdka\b|\bhypo(?:glyc\w*)?\b|anaphyla\w*|snake ?bite/i],
+     [9,/cough\w*|pneumonia|sore throat|(?:respiratory|chest) infection|\buri\b|\burti\b|\blrti\b|bronchiolitis|croup|tonsillitis|runny nose|coryza\w*/i],[20,/chest pain/i],[24,/\bmuac\b|wasting|malnutrition|\bsam\b/i],[22,/panic\w*|acute stress|anxi\w*|flashbacks?|nightmares?|reliving|insomnia|(?:not|can'?t|cannot|unable to) sleep\w*|low mood|tearful|psychosis|psychotic|suicid\w*/i],
+     [21,/\brash\w*|scabies|burrows|impetigo|fungal|cellulitis|eczema|dermatitis|ringworm|\bitch\w*|\bboils?\b/i],[18,/fever|febrile|pyrexia/i]];
     for(var i=0;i<med.length;i++){ if(hit(med[i][1])){out.event=med[i][0];break;} }
     if(out.event===null){ for(var k2=0;k2<OTHER_KINDS.length;k2++){ if(OTHER_KINDS[k2][1]&&hit(OTHER_KINDS[k2][1])){ out.event=OTHER_ID; out.sub=OTHER_KINDS[k2][0]; break; } } }
   }
@@ -614,11 +648,14 @@ function classify(note){
   for(var j=0;j<pr.length;j++){ if(hit(pr[j][1])) out.procs.push(pr[j][0]); }
   // outcome
   cf="outcome";
-  var oc=[[37,/dead on arrival|\bdoa\b/i],[38,/\bdied\b|death in/i],[36,/against medical advice|\bama\b|self-?discharg\w*|absconded/i],[35,/refer\w*|transfer\w*|sent to (?:type|hospital)\S*/i],[34,/admit\w*/i],[39,/rehab\w*/i],[33,/follow[- ]?up|review in|return in|come back|wound check|\bf\/u\b/i],[32,/\bhome\b|discharged?/i]];
+  var oc=[[37,/dead on arrival|\bdoa\b/i],[32,/no (?:follow[- ]?up|f\/u|review|r\/?v)\b|nothing further/i],[38,/\bdied\b|death in/i],[38,/\bRIP\b/],[36,/against (?:medical )?advice|\bama\b|self-?discharg\w*|absconded/i],[35,/\brefer(?:s|red|ral|ring)?\b|transfer\w*|\btfr\b|sent (?:on )?to (?:the )?(?:type|hospital|field hospital|surg)\S*|(?:by|via) (?:helicopter|air) to|helicopter to|medevac\w*|evacuated to (?:the )?(?:type|hospital)/i],[34,/admi(?:t\w*|ssion)|(?:keep|kept|keeping)(?: (?:him|her|them))? (?:in|overnight)|overnight (?:obs|stay)|to the ward/i],[39,/rehab\w*/i],[33,/follow[- ]?up|(?:review|return|(?:^|[.,;&+]\s*|\b(?:come|coming|bring|see) )back|rv|r\/v|recheck|check|clinic)(?: here| again)? (?:in )?(?:\d+(?:\/\d+)?|(?:mon|tues?|wed|thur?s?|fri|sat|sun)(?:day)?\b|a|one|two|three|1\/52|2\/52|tomorrow|next)\b|come back(?! if)|(?:wound|next|dressing|bp) (?:check|change|chg)|re-?check|\bf\/u\b/i],[32,/(?:^|[.,;:+&]|\b(?:sent|send|went|go|goes|gone|discharged?|d\/c|allowed|and|then|dc))\s*home\b(?! (?:was|is|badly|destroyed|collaps|flood|flatten|lost|ruin|wreck|damag|under|gone))|discharged\b|\bd\/c\b/i]];
+  /* a relative's death is not this patient's outcome */
+  var t0=t; t=t.replace(/\b(?:mother|mum|father|dad|wife|husband|partner|son|daughter|brother|sister|parents?|family|friend|neighbour|(?:his|her|their) (?:child|children|baby))s? (?:who |has |have |had |was |were )?(?:died|killed)/gi,function(x){return x.replace(/./g," ");});
   for(var k=0;k<oc.length;k++){ if(hit(oc[k][1])){out.outcome=oc[k][0];break;} }
+  t=t0;
   // relation to the event
   cf="relation";
-  var rl=[[42,/unrelated|chronic|long-?standing|pre-?existing|routine/i],[41,/displace\w*|\bcamp\b|shelter|ran out of|clean-?up|clearing|repairing|contaminated water/i],[40,/earthquake|quake|collaps\w*|wall fell|flood\w*|cyclone|debris|rubble|\bbeam\b|landslide|tsunami|blast|trapped/i]];
+  var rl=[[42,/unrelated|\bnot (?:\w+ )?(?:related|connected|due) to|not (?:quake|flood|storm|blast)[- ]related|nothing to do (?:with|w\/)|before the (?:quake|earthquake|flood|storm|blast)|chronic|long-?standing|pre-?existing|routine/i],[41,/(?:family|people|household|internally|been|were|now) displaced|\bidps?\b|\bcamp\b|shelter|evac(?:uated|uation)? (?:centre|cent|from)|(?:living|staying|sleeping) (?:in|at|on|out|rough)|(?:ran|run|running) out of(?! breath)|\bout of (?:his |her )?(?:inhalers?|insulin|tablets|meds|medic\w*)|(?:lost|ruined) (?:his |her |their |all )?(?:tablets|meds|medic\w*|inhalers?|insulin)|(?:tablets|meds|medic\w*|inhalers?|insulin) (?:all )?(?:lost|ruined|washed away|gone|under)|clean(?:ing)?[- ]?up|clearing|\bclear (?:the|rubble|debris|mud|his|her|their|up)\b|repairing|mending|rebuilding|generator|contaminated water|flood ?water/i],[40,/earthquake|quake|collaps\w*|wall fell|flood\w*|cyclone|debris|rubble|\bbeam\b|landslide|mudslide|tsunami|blast|explosion|storm|hurricane|tornado|aftershock|trapped/i]];
   for(var r=0;r<rl.length;r++){ if(hit(rl[r][1])){out.relation=rl[r][0];break;} }
   // protection
   cf="prot";
@@ -666,8 +703,47 @@ var VIGNETTES=[
  {id:"v11",ref:8,alt:{draft2016:{ref:7,hard:true}},text:"M 45. Deep 6 cm thigh laceration from sheet metal. Sutured under local anaesthetic, home."},
  {id:"v12",ref:8,hard:true,text:"F 30. Closed fractured clavicle after a fall. Sling and analgesia, home."}
 ];
+/* one try-out as plain text a person can read before sending. No name, no score. */
+var TRY_FIELDS=["sex","age","event","outcome","relation"];
+function tryCount(answers){
+  var c={kept:0,changed:0,removed:0,picked:0,blank:0};
+  answers.forEach(function(a){ TRY_FIELDS.forEach(function(f){ var s=a.sugg[f], v=a.final[f]; if(s===undefined) s=null;
+    c[s===null?(v===null?"blank":"picked"):(v===null?"removed":s===v?"kept":"changed")]++; }); });
+  return c;
+}
+function tryText(T){
+  var nm=function(f,v){ return v===null||v===undefined?"blank":f==="age"?v:no(v)+" "+shortName(v); }, sec=function(ms){ return Math.round(ms/1000); };
+  var a=T.answers, c=tryCount(a), ts=a.map(function(x){return x.ms;}).sort(function(x,y){return x-y;}), tot=sec(ts.reduce(function(x,y){return x+y;},0)), h=ts.length>>1;
+  var L=["Stet try-out result","Made-up notes only. Form: "+PROFILES[profileId].label+".",
+    a.length+" of "+TRYOUT.length+" notes done in "+Math.floor(tot/60)+" min "+tot%60+" s"+(ts.length?" (middle note "+sec(ts.length%2?ts[h]:(ts[h-1]+ts[h])/2)+" s)":"")+".",
+    "Suggestions: "+c.kept+" kept, "+c.changed+" changed, "+c.removed+" not used. Without a suggestion: "+c.picked+" picked, "+c.blank+" left blank.",""];
+  a.forEach(function(x){
+    var also=(x.final.procs||[]).concat(x.final.prot||[]).map(function(v){return nm("also",v);});
+    L.push("Note "+x.n+" ("+sec(x.ms)+" s): "+TRY_FIELDS.map(function(f){return nm(f,x.final[f])+(f==="event"&&x.final.sub?" ("+x.final.sub+")":"");}).join(" | ")+(also.length?" | also "+also.join(", "):""));
+    var d=TRY_FIELDS.filter(function(f){ var s=x.sugg[f]; return s!==null&&s!==undefined&&s!==x.final[f]; }).map(function(f){return f+" "+nm(f,x.sugg[f])+" -> "+nm(f,x.final[f]);});
+    if(d.length) L.push("   changed: "+d.join("; "));
+    if(x.asked) L.push("   asked: "+x.asked+(x.neither?" Answer: neither fits.":""));
+  });
+  var fb=T.fb||{};
+  L.push("","Compared with paper: "+(fb.paper||"not answered"),"What slowed me down: "+(fb.slow||"not answered"),"Boxes that were missing or wrong: "+(fb.box||"not answered"));
+  return L.join("\n");
+}
 /* reference answer and "between definitions" marker for the chosen form version */
 function vg(v){var a=v.alt&&v.alt[profileId];return {ref:a?a.ref:v.ref,hard:a?!!a.hard:!!v.hard};}
+/* Ten made-up notes for the try-out (#tryout). Written by someone who had not seen the rules, and kept apart from the study's cases
+   so that a person who tries Stet can still be a study rater later. Nothing here is planted: the suggestions are whatever the rules say. */
+var TRYOUT=[
+ {id:"t01",text:"8 yo boy, cut foot on glass wading thru floodwater. 3cm lac, cleaned, LA, 4 sutures, tetanus given. Back 7/7 for ROS."},
+ {id:"t02",text:"34M pulled from collapsed flat after quake. Open tib/fib #, NV intact. IV co-amox, washout + ex-fix under GA. Admitted to ward."},
+ {id:"t03",text:"66 yr M, ran out of amlodipine since quake, pharmacy destroyed. BP 178/96, no headache or CP. 1/12 supply, BP check 2/52."},
+ {id:"t04",text:"Pt 26, male, sore throat + runny nose 3/7. No fever, chest clear, sats 99. Viral URTI, fluids + paracetamol, home. Not storm related"},
+ {id:"t05",text:"F 29 not preg, shoulder popped out when roof came down in storm. Ant dislocation, reduced under ketamine sedation. Sling, # clinic 1/52"},
+ {id:"t06",text:"47M bloody loose stools 3/7, crampy, T38.4. Camp latrines overflowing since the quake. ?shigella, cipro, r/v tomorrow."},
+ {id:"t07",text:"F62 panic attacks every aftershock, palps, tingling hands. ECG NSR, obs normal. Breathing exercises, reassured, home no f/u"},
+ {id:"t08",text:"41F nail through sole of boot clearing flood debris. Wound irrigated, no FB seen, td booster + co-amox. Dressing chg 48h"},
+ {id:"t09",text:"Baby boy 5/12, coryza, wheezy, poor feeding, sats 89% air. Living in damp shelter since flood. Bronchiolitis. O2, NG feeds, admit."},
+ {id:"t10",text:"Primip 30, 39/40, SROM in shelter during storm, thick mec, fetal brady. Cat 1 section under spinal. Both well, on postnatal ward."}
+];
 var EXAMPLES=[
  {label:"Earthquake, head injury",text:"M 34 pulled from rubble after wall fell on him. GCS 9, unequal pupils, boggy R parietal swelling. Transfer to type 3."},
  {label:"Child, wrist fracture",text:"boy 12y fell during clean-up, displaced closed wrist #, reduced under haematoma block, backslab. home, review in 1 week"},
@@ -692,9 +768,12 @@ function copy(text,msgEl){
 }
 
 /* ---------- routing ---------- */
-var VIEWS=["capture","report","study"];
+var VIEWS=["capture","tryout","report","study"];
 function route(){
   var v=(location.hash||"").replace("#",""); if(VIEWS.indexOf(v)<0) v="capture";
+  /* the try-out changes the form and mode in memory only, so leaving it reloads the person's own settings */
+  if(tryUsed&&v!=="tryout"){ location.reload(); return; }
+  if(v==="tryout"&&!trying) renderTryout();
   VIEWS.forEach(function(x){$("v-"+x).hidden=x!==v;}); document.body.setAttribute("data-view",v);
   [].forEach.call(document.querySelectorAll("nav a"),function(a){a.classList.toggle("on",a.getAttribute("data-tab")===v);});
   if(v==="report") renderReport();
@@ -797,7 +876,7 @@ function renderFields(){
       return '<button type="button" class="tl hit" data-hf="'+x[0]+'" data-hv="'+esc(x[1])+'"><small>'+FIELD_NAME[x[0]]+"</small><span>"+(x[0]==="age"?esc(x[1])+" years":"<i>"+no(x[1])+"</i> "+esc(itemName(x[1])))+"</span></button>";}).join("")+"</div>"
       :'<p class="small">No box matches. Try another word or a box number.</p>')+"</div>";
   } else {
-    var freq=tally(load("mds.day",[])).count;
+    var freq=tally(dayRows()).count;
     var head=function(f,name){ var st=lineState(f), why=st===1?whyFor(f):"";
       var fl=f==="event"?lastFlag.replace(/^<div class="flag">|<\/div>$/g,""):"";
       if(f==="event"&&asking()) fl="<b>"+esc(lastQ.head)+"</b>";
@@ -826,7 +905,7 @@ function renderFields(){
   [["sex","MFP"],["age","12345"],["relation","DIU"]].forEach(function(x){ var bs=document.querySelectorAll('#fields .chip[data-f="'+x[0]+'"]'); for(var i2=0;i2<bs.length&&i2<x[1].length;i2++){ var kb=document.createElement("kbd"); kb.textContent=x[1].charAt(i2); kb.setAttribute("aria-hidden","true"); bs[i2].appendChild(kb); } });
   [["event","E"],["outcome","O"],["also","A"]].forEach(function(x){ var m2=document.querySelector('#fields .more[data-more="'+x[0]+'"]'); if(m2){ var kb=document.createElement("kbd"); kb.textContent=x[1]; kb.setAttribute("aria-hidden","true"); m2.appendChild(kb); } });
   $("meter").innerHTML=CORE.map(function(f){var s2=rec[f].s; return '<span class="'+(s2===2?"c":s2===1?"s":"")+'"></span>';}).join("");
-  $("tag-title").textContent="patient "+(load("mds.day",[]).length+1);
+  $("tag-title").textContent=trying?"note "+(T.answers.length+1):"patient "+(load("mds.day",[]).length+1);
   var miss=CORE.filter(function(f){return rec[f].s!==2;}), some=CORE.some(function(f){return rec[f].s>0;})||Object.keys(rec.procs).length||Object.keys(rec.prot).length;
   $("save-rec").classList.toggle("part",!!(some&&miss.length));
   $("save-miss").textContent=(some&&miss.length)?(miss.length===CORE.length?"nothing confirmed yet":miss.length===1?"no "+FIELD_NAME[miss[0]].toLowerCase()+" confirmed":miss.length+" of 5 not confirmed"):"";
@@ -854,7 +933,7 @@ function renderSheet(){
   }
   else if(sheetF==="also"){ block("Procedure","procs",items(PROCS)); block("Protection concern","prot",items(PROT)); }
   else {
-    var f=sheetF, all=items(FIELD_LIST[f]), likely=q?[]:recsFor(f,tally(load("mds.day",[])).count);
+    var f=sheetF, all=items(FIELD_LIST[f]), likely=q?[]:recsFor(f,tally(dayRows()).count);
     if(likely.length&&likely.length<all.length) block("Likely",f,likely.map(function(id){return all.filter(function(o){return o.id===id;})[0];}));
     var rest=all.filter(function(o){return likely.indexOf(o.id)<0;}), groups=[];
     var gOf=function(o){ return (o.g==="Trauma"||o.g==="Infectious disease")?o.g:(f==="event"?"Other":"Everything else"); };
@@ -876,13 +955,13 @@ document.addEventListener("keydown",function(e){
   var open=!$("sheet").hidden, t=e.target, typing=t&&(t.tagName==="TEXTAREA"||t.tagName==="SELECT"||(t.tagName==="INPUT"&&!/^(button|checkbox|radio)$/.test(t.type)));
   if(e.key==="Escape"){ if(open) closeSheet(); else if($("find").value){ $("find").value=""; renderFields(); } else if(typing) t.blur(); return; }
   if(open) return;
-  if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $("confirm-all").click(); $("save-rec").click(); return; }
+  if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); if(e.repeat||tooSoon()) return; $("confirm-all").click(); $("save-rec").click(); return; }
   if(typing){ if(e.key==="Enter"&&t.id==="find"){ var h1=document.querySelector("#fields .hit"); if(h1){ e.preventDefault(); h1.click(); t.blur(); } } return; }
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   var k=e.key.length===1?e.key.toLowerCase():e.key, tap=function(f,i){ var b=document.querySelectorAll('#fields .chip[data-f="'+f+'"]')[i]; if(b) b.click(); };
   if(k==="/"){ e.preventDefault(); $("find").focus(); }
   else if(k==="?"){ setKeys(document.body.classList.contains("nokeys")); }
-  else if(k==="n"){ e.preventDefault(); $("note").focus(); }
+  else if(k==="n"&&!trying){ e.preventDefault(); $("note").focus(); }
   else if(k==="Enter"&&!(t&&t.tagName==="BUTTON")){ e.preventDefault(); $("confirm-all").click(); }
   else if(k==="m") tap("sex",0); else if(k==="f") tap("sex",1); else if(k==="p") tap("sex",2);
   else if(/^[1-5]$/.test(k)) tap("age",+k-1);
@@ -909,7 +988,7 @@ function renderEcho(){
   if(!ph.length){ $("nview").textContent=t; return; }
   var owner={}; Object.keys(lastWhy||{}).forEach(function(k){ if(!shown(k)) return; var row=(k==="sex"||k==="age")?"who":(k==="procs"||k==="prot")?"also":k; (lastWhy[k]||[]).forEach(function(p){ if(p) owner[String(p).toLowerCase()]=owner[String(p).toLowerCase()]||row; }); });
   ph.sort(function(a,b){return b.length-a.length;});
-  var re=new RegExp("("+ph.map(function(p){return p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");}).join("|")+")","gi"), out="", last=0, m;
+  var re=new RegExp("("+ph.map(function(p){return (/^\w/.test(p)?"\\b":"")+p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+(/\w$/.test(p)?"\\b":"");}).join("|")+")","gi"), out="", last=0, m;
   while((m=re.exec(t))){ if(!m[0]){ re.lastIndex++; continue; } var ow=owner[m[0].toLowerCase()]||""; out+=esc(t.slice(last,m.index))+'<mark'+(ow?' data-f="'+ow+'" title="Read for '+ROWNAME[ow]+'"':"")+">"+esc(m[0])+"</mark>"; last=m.index+m[0].length; }
   $("nview").innerHTML=out+esc(t.slice(last));
 }
@@ -918,7 +997,7 @@ function flash(els,cls){ [].forEach.call(els,function(x){ x.classList.remove(cls
 $("nview").addEventListener("click",function(e){
   var mk=e.target.closest("mark[data-f]");
   if(mk){ flash(document.querySelectorAll('#fields .frow[data-f="'+mk.getAttribute("data-f")+'"]'),"flash"); flash(document.querySelectorAll('#nview mark[data-f="'+mk.getAttribute("data-f")+'"]'),"on"); return; }
-  $("note").focus();
+  if(!trying) $("note").focus();
 });
 $("fields").addEventListener("click",function(e){ var rh=e.target.closest(".rh"); if(!rh||e.target.closest("button")) return; var f=rh.parentNode.getAttribute("data-f"); if(f) flash(document.querySelectorAll('#nview mark[data-f="'+f+'"]'),"on"); });
 function runRules(){ fitNote();
@@ -934,7 +1013,7 @@ function runRules(){ fitNote();
   if($("note").value.trim()&&!found&&!$("btn-ai").hidden) $("ai-msg").textContent="The offline rules found nothing here. Try Ask Claude.";
 }
 var timer=null;
-function fitNote(){var t=$("note");t.style.height="0px";t.style.minHeight="0";var h=Math.max(52,Math.min(t.scrollHeight+4,window.innerHeight<740?90:170));t.style.height="";t.style.minHeight="";t.parentNode.style.flexBasis=h+"px";}
+function fitNote(){var t=$("note");t.style.height="0px";t.style.minHeight="0";var h=Math.max(52,Math.min(t.scrollHeight+(trying?10:4),window.innerHeight<740&&!trying?90:170));t.style.height="";t.style.minHeight="";t.parentNode.style.flexBasis=h+"px";}
 window.addEventListener("resize",fitNote);
 $("note").addEventListener("input",function(){fitNote();if(undoSnap){undoSnap=null;$("toast").textContent="";}clearTimeout(timer);timer=setTimeout(runRules,250);$("ai-msg").textContent="";});
 $("fields").addEventListener("click",function(e){
@@ -945,6 +1024,9 @@ $("fields").addEventListener("click",function(e){
     $("find").value=""; renderFields(); if(f==="event"&&v===OTHER_ID&&!rec.sub) openSheet("sub"); return;
   }
   var m=e.target.closest(".more"); if(m){ openSheet(m.getAttribute("data-more")); return; }
+  if(e.target.closest(".neither")&&lastQ&&trying){
+    tryNeither=true; lastQ=null; lastFlag='<div class="flag"><b>Noted: neither fits.</b> Pick the closest box.</div>'; renderFields(); return;
+  }
   if(e.target.closest(".neither")&&lastQ){
     var gaps=load("mds.gaps",[]); gaps.push({t:Date.now(),form:profileId,question:lastQ.head,offered:lastQ.answers.map(function(a){return no(a.id)+" "+itemName(a.id);}).join(" / "),note:$("note").value.slice(0,400)}); save("mds.gaps",gaps);
     lastQ=null; lastFlag='<div class="flag"><b>Logged as a gap in the definitions.</b> Pick the closest box.</div>'; renderFields(); return;
@@ -965,15 +1047,18 @@ $("confirm-all").addEventListener("click",function(){
   left.forEach(function(f){ var r=(f==="sex"||f==="age")?"who":f; if(rows.indexOf(r)<0) rows.push(r); });
   if(rows.length){ rows.forEach(function(r){ flash(document.querySelectorAll('#fields .frow[data-f="'+r+'"]'),"flash"); });
     $("toast").textContent="Confirmed what was suggested. Still yours to pick: "+rows.map(function(r){return ROWNAME[r].toLowerCase();}).join(", ")+(asking()?" (answer the question)":"")+"."; }
+  else if(trying&&undoSnap) $("toast").innerHTML=tryBack();
   else $("toast").textContent="";
 });
 function resetCapture(){ rec=blank(); lastEvidence=[]; lastYears=null; lastSugg={}; lastAlts=[]; lastWhy={}; lastQ=null; lastRule=null; lastCmp={}; $("find").value=""; $("note").value=""; fitNote(); lastFlag=""; renderEcho(); renderFields(); }
-$("clear-rec").addEventListener("click",function(){resetCapture();$("toast").textContent="";});
+$("clear-rec").addEventListener("click",function(){ if(trying){ showTryNote(true); $("toast").textContent="Back to the suggestions for this note."; return; } resetCapture();$("toast").textContent="";});
 $("save-rec").addEventListener("click",function(){
+  if(tooSoon()) return;
   var row={t:Date.now()}, n=0;
   CORE.forEach(function(f){ row[f]=rec[f].s===2?rec[f].v:null; if(row[f]!==null) n++; });
   ["procs","prot"].forEach(function(f){ row[f]=Object.keys(rec[f]).filter(function(id){return rec[f][id]===2;}).map(Number); });
   if(!n&&!row.procs.length&&!row.prot.length){ $("toast").textContent="Nothing confirmed yet. Tap the boxes that are right, then save."; return; }
+  if(trying){ saveTry(row); return; }
   row.years=(row.age!==null&&lastYears!==null&&band(lastYears)===row.age)?lastYears:null;
   row.sub=row.event===OTHER_ID?(rec.sub||null):null; row.id=row.t.toString(36)+Math.random().toString(36).slice(2,7);
   var day=load("mds.day",[]); day.push(row); save("mds.day",day);
@@ -984,6 +1069,7 @@ $("save-rec").addEventListener("click",function(){
 var undoSnap=null;
 $("toast").addEventListener("click",function(e){
   if(!e.target.closest("#undo")||!undoSnap) return;
+  if(trying){ undoTry(); return; }
   var day=load("mds.day",[]), last=day[day.length-1];
   if(!last||last.t!==undoSnap.t){ $("toast").textContent="Could not undo: the list changed."; undoSnap=null; return; }
   day.pop(); save("mds.day",day);
@@ -1263,6 +1349,87 @@ var savedTeam=load("mds.team",null); if(savedTeam&&typeof savedTeam==="object") 
 $("t-org").value=TEAM.org; $("t-team").value=TEAM.team; $("t-type").value=TEAM.type; $("t-date").value=TEAM.date;
 $("team-row").addEventListener("change",function(){ TEAM={org:$("t-org").value.trim(),team:$("t-team").value.trim(),type:$("t-type").value,date:$("t-date").value}; save("mds.team",TEAM); });
 renderSetup();
+
+/* ---------- try-out: ten made-up notes on the ordinary capture screen ----------
+   For one person to try Stet informally. No planted suggestions, no name, no score. Answers stay on the phone until the person sends them. */
+var T=null, trying=false, tryUsed=false, tryAsked=null, tryNeither=false, tryMs=0, tryT0=0, tryShown=0;
+function dayRows(){ return trying?[]:load("mds.day",[]); }
+function loadTry(){ var x=load("mds.try",null); return x&&Array.isArray(x.answers)&&x.answers.length<=TRYOUT.length?x:{v:1,answers:[],fb:{}}; }
+function clockStop(){ if(tryT0){ tryMs+=performance.now()-tryT0; tryT0=0; } }
+document.addEventListener("visibilitychange",function(){ if(!trying) return; if(document.hidden) clockStop(); else if(!tryT0) tryT0=performance.now(); });
+function showTryNote(keepClock){
+  resetCapture(); undoSnap=null; tryNeither=false; $("ai-msg").textContent="";
+  $("note").value=TRYOUT[T.answers.length].text; $("try-pos").textContent="Note "+(T.answers.length+1)+" of "+TRYOUT.length;
+  runRules(); tryAsked=lastQ?lastQ.head:null; window.scrollTo(0,0);
+  if(!keepClock){ tryMs=0; tryT0=tryShown=performance.now(); }
+}
+/* a second tap or a held key must not carry over to a note nobody has read yet */
+function tooSoon(){ return trying&&performance.now()-tryShown<600; }
+function startTry(){
+  trying=tryUsed=true; profileId="who2019"; EXTRA_LABELS=["","","",""]; MODE="suggest";
+  document.body.classList.add("trying"); document.body.setAttribute("data-view","capture"); $("trybar").hidden=false; $("v-capture").hidden=false; $("note").readOnly=true; $("btn-ai").hidden=true; $("btn-mic").hidden=true;
+  $("toast").textContent=""; showTryNote(); if(T.part){ tryMs=T.part; T.part=0; }
+}
+function endTry(){
+  clockStop(); T.part=T.answers.length<TRYOUT.length?tryMs:0; save("mds.try",T); trying=false; document.body.classList.remove("trying"); document.body.setAttribute("data-view","tryout"); $("trybar").hidden=true; $("v-capture").hidden=true; $("sheet").hidden=true; renderTryout(); window.scrollTo(0,0);
+}
+function saveTry(row){
+  clockStop();
+  T.answers.push({n:T.answers.length+1,id:TRYOUT[T.answers.length].id,ms:Math.round(tryMs),asked:tryAsked,neither:tryNeither,
+    sugg:{sex:lastRule.sex,age:lastRule.age,event:lastRule.event,outcome:lastRule.outcome,relation:lastRule.relation},
+    final:{sex:row.sex,age:row.age,event:row.event,outcome:row.outcome,relation:row.relation,procs:row.procs,prot:row.prot,sub:row.event===OTHER_ID?rec.sub||null:null}});
+  save("mds.try",T);
+  if(T.answers.length>=TRYOUT.length){ endTry(); return; }
+  showTryNote(); undoSnap={note:TRYOUT[T.answers.length-1].text};
+  $("toast").innerHTML=tryBack();
+}
+function tryBack(){ return 'Note '+T.answers.length+' saved. <button type="button" class="lnk" id="undo">Go back to it</button>'; }
+/* put the last saved note back on screen with the ticks and time it had */
+function undoTry(){
+  var a=T.answers.pop(); T.part=0; save("mds.try",T); if(!trying) startTry(); else showTryNote();
+  rec=blank(); CORE.forEach(function(f){ if(a.final[f]!==null) rec[f]={v:a.final[f],s:2}; });
+  ["procs","prot"].forEach(function(f){ (a.final[f]||[]).forEach(function(id){ rec[f][id]=2; }); });
+  rec.sub=a.final.sub||null; tryMs=a.ms; tryNeither=a.neither; if(tryNeither) lastQ=null; renderFields();
+  $("toast").textContent="Change what you like, then save it again.";
+}
+$("try-stop").addEventListener("click",endTry);
+function renderTryout(){
+  if(!T) T=loadTry(); var el=$("try-panel"), n=T.answers.length, all=TRYOUT.length;
+  if(n<all){
+    el.innerHTML="<h2>Try Stet with ten made-up notes</h2>"+
+      "<p>Read a short note, then tick the boxes for the WHO emergency medical team daily report. Stet suggests boxes in <b>orange</b>. Tap one to confirm it and it turns <b>green</b>, or tap a different box. Then save and the next note appears.</p>"+
+      "<ul><li>This tests the app, not you. There is no score.</li><li>The app was written by an AI assistant. Its suggestions come from simple rules on the phone. Some will be missing and some may be wrong. None are wrong on purpose.</li><li>Every note is invented. Please don't type anything about a real patient.</li>"+
+      "<li>It keeps the boxes you tick, the time each note takes and any comments, on this phone only. It doesn't ask for your name. Nothing is sent unless you send it at the end.</li><li>You can stop at any time. It works with no signal once this page has loaded.</li></ul>"+
+      '<button type="button" class="primary" id="try-go">'+(n?"Carry on with note "+(n+1):"Start")+"</button>"+
+      (n?'<div class="row"><button type="button" id="try-finish">Finish here</button><button type="button" id="try-del">Delete my answers</button></div>':"");
+    $("try-go").addEventListener("click",startTry);
+    if(n){ $("try-finish").addEventListener("click",function(){ renderTryEnd(el); }); twoStep($("try-del"),"Delete my answers",delTry); }
+    return;
+  }
+  renderTryEnd(el);
+}
+function delTry(){ try{localStorage.removeItem("mds.try");}catch(e){} T=null; renderTryout(); window.scrollTo(0,0); }
+function renderTryEnd(el){
+  var fb=T.fb=T.fb||{}, share=typeof navigator.share==="function";
+  el.innerHTML="<h2>Done, thank you</h2><p>Three quick questions, all optional. Then send the result back to the person who asked you.</p>"+
+    '<label for="fb-paper">Compared with ticking a paper form, this was</label><select id="fb-paper"><option value="">Choose</option><option>quicker</option><option>about the same</option><option>slower</option><option>not sure</option></select>'+
+    '<label for="fb-slow">What slowed you down or confused you?</label><textarea id="fb-slow" maxlength="1000"></textarea>'+
+    '<label for="fb-box">Was a box missing, or a suggestion plainly wrong?</label><textarea id="fb-box" maxlength="1000"></textarea>'+
+    '<label for="try-out">Your result: this is everything that gets sent</label><textarea id="try-out" readonly></textarea>'+
+    '<div class="row"><button type="button" class="primary" id="try-send">'+(share?"Send my result":"Copy my result")+"</button></div>"+
+    '<div class="toast" id="try-msg" role="status"></div><div class="row">'+(share?'<button type="button" id="try-copy">Copy instead</button>':"")+'<button type="button" id="try-del">Delete my answers</button></div><div class="row">'+(T.answers.length<TRYOUT.length?'<button type="button" id="try-more">Do the remaining notes</button>':"")+'<button type="button" id="try-last">Go back to note '+T.answers.length+"</button></div>";
+  if($("try-more")) $("try-more").addEventListener("click",startTry);
+  $("try-last").addEventListener("click",undoTry);
+  $("fb-paper").value=fb.paper||""; $("fb-slow").value=fb.slow||""; $("fb-box").value=fb.box||"";
+  var upd=function(){ fb.paper=$("fb-paper").value; fb.slow=$("fb-slow").value.trim(); fb.box=$("fb-box").value.trim(); save("mds.try",T); $("try-out").value=tryText(T); };
+  ["fb-paper","fb-slow","fb-box"].forEach(function(k){ $(k).addEventListener("input",upd); }); $("try-out").value=tryText(T);
+  var copyIt=function(){ var bad=function(){ $("try-out").focus(); $("try-out").select(); $("try-msg").textContent="Copying was blocked. The result is selected: press and hold it, then Copy."; };
+    try{ navigator.clipboard.writeText($("try-out").value).then(function(){ $("try-msg").textContent="Copied. Paste it into a message to the person who asked you."; },bad); }catch(e){ bad(); } };
+  $("try-send").addEventListener("click",function(){ if(!share){ copyIt(); return; }
+    navigator.share({title:"Stet try-out result",text:$("try-out").value}).then(function(){ $("try-msg").textContent="Handed to the app you chose. Check it went."; },function(err){ if(!err||err.name!=="AbortError") copyIt(); }); });
+  if(share) $("try-copy").addEventListener("click",copyIt);
+  twoStep($("try-del"),"Delete my answers",delTry);
+}
 
 /* ---------- start in a working state ---------- */
 rec=blank();
