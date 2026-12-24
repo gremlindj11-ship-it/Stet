@@ -526,8 +526,8 @@ function shortName(id){return SHORT[id]||itemName(id);}
    tally can show it and the coordination cell can see what to name items 19 to 22 after. */
 var OTHER_ID=25;
 var OTHER_KINDS=[["Hypertension",/hypertens\w*|(?:high|raised) (?:blood pressure|bp)\b|\bhtn\b|\bbp (?:tablets|tabs|meds|pills)|amlodipine|ramipril/i],["Diabetes",/diabet\w*|\bt[12]dm\b|insulin|metformin|high (?:blood )?sugar/i],["Cardiovascular disease",/angina|heart failure|\bihd\b|palpitation\w*/i],
-  ["Asthma or COPD",/\bcopd\b|chronic bronchitis|inhaler|stable asthma/i],["Muscle or joint pain",/(?:back|joint|knee|neck|shoulder|hip) (?:pain|ache)|backache|\w*arthritis|musculoskeletal|\bmsk\b/i],["Epilepsy",/epilep\w*/i],
-  ["Stomach or gut",/gastritis|dyspepsia|heartburn|reflux|constipat\w*|epigastric/i],["Eye or ear",/conjunctivitis|(?:red|sticky) eyes?|ear ?(?:ache|pain)|otitis/i],["Pregnancy check",/antenatal|\banc\b|baby moving|pregnancy check/i],
+  ["Asthma or COPD",/\bcopd\b|chronic bronchitis|inhaler|stable asthma/i],["Muscle or joint pain",/(?:back|joint|knee|neck|shoulder|hip) (?:pain|ache)|backache|\blbp\b|\boa\b|\w*arthritis|musculoskeletal|\bmsk\b/i],["Epilepsy",/epilep\w*/i],
+  ["Stomach or gut",/gastritis|dyspepsia|heartburn|reflux|constipat\w*|epigastric/i],["Eye or ear",/conjunctivitis|(?:red|sticky|sore|gritty|dry) (?:gritty |sore )?eyes?|ear ?wax|ear ?(?:ache|pain)|otitis/i],["Pregnancy check",/antenatal|\banc\b|baby moving|pregnancy check/i],
   ["Urinary",/\buti\b|dysuria|urinary|burn\w* (?:when|on) (?:pass|urin|pee)\w*/i],["Headache",/headache|migraine/i],["Medicines ran out",/refill|(?:ran|run|running) out of(?! breath)|repeat (?:script|prescription)|lost (?:his |her |their |all )?(?:tablets|medic\w*|meds)/i],["Something else",null]];
 /* offline recommendation helpers */
 function outcomePrior(ev){ if(ev===4||ev===5||ev===6) return [35,34]; if(ev===19||ev===20) return [34,35]; if(ev===7) return [33,32]; return [32,33]; }
@@ -623,32 +623,37 @@ var FLAG_POLY="<b>More than one major region.</b> Pick the one that drives care.
 /* ---------- rules classifier: offline, deterministic ---------- */
 function band(y){return y<1?"<1":y<5?"1-4":y<18?"5-17":y<65?"18-64":"65+";}
 function classify(note){
-  var t=note||"", ev=[], out={sex:null,age:null,years:null,event:null,procs:[],outcome:null,relation:null,prot:[],evidence:ev,flag:"",alts:[],why:{}}, cf="sex";
+  var t=(note||"").replace(/hay ?fever|\b(?:old|hx(?: of)?|h\/o|s\/p|known|post) (?:splenectomy|fasciotom\w*)|(?:splenectomy|fasciotom\w*) (?:as (?:a )?(?:child|kid|teen\w*)|aged \d+|scars?)/gi,function(x){return x.replace(/./g," ");}), ev=[], out={sex:null,age:null,years:null,event:null,procs:[],outcome:null,relation:null,prot:[],evidence:ev,flag:"",alts:[],why:{}}, cf="sex";
   /* Words just before a match that turn it round. Sex and age are never negated ("No allergies F 30"). English only. */
   var NEG={
     event:/\b(?:(?:no|denies|denied|without|nil)\s+(?:(?:evidence|signs?|symptoms?) of\s+)?(?!(?:allerg|pmh|med|regular|improv|better|relief|inhaler|insulin|tablet|appetite)\w*\s)(?:[\w-]+\s+)?(?:n?or\s+(?:[\w-]+\s+)?)?|(?:not|never)\s+(?:an?\s+)?|(?:pmh|previous|prev)\s+(?:[\w-]+\s+)?)$/i,
-    outcome:/\b(?:not\s+(?:for\s+|being\s+|yet\s+)?|no need (?:to|for)\s+|declined\s+)$/i,
+    outcome:/\b(?:not\s+(?:for\s+|being\s+|yet\s+)?|no need (?:to|for)\s+|\bfrom (?:the )?|\bno |\bworks? |declined\s+|\b(?:previous|prev|recent|hx)\s+)$/i,
     relation:/\bnot\s+$/i
   };
   NEG.procs=NEG.prot=NEG.event;
+  /* and words after it, in the same clause: "splenectomy 2010", "?NOF ruled out" */
+  var OVER=/^[^.,;]{0,25}\b(?:(?:19|20)\d\d\b(?!\s?ml)|(?:years?|yrs?|months?) ago|last year|ruled out|excluded|not needed)/i;
   function find(re){
     var g=new RegExp(re.source,re.flags.indexOf("g")<0?re.flags+"g":re.flags), neg=NEG[cf], m;
-    while((m=g.exec(t))){ if(!neg||!neg.test(t.slice(Math.max(0,m.index-60),m.index))) return m; if(!m[0]) g.lastIndex++; }
+    while((m=g.exec(t))){ if(!neg||(!neg.test(t.slice(Math.max(0,m.index-60),m.index))&&!(cf!=="relation"&&OVER.test(t.slice(m.index+m[0].length,m.index+m[0].length+45))))) return m; if(!m[0]) g.lastIndex++; }
     return null;
   }
-  function hit(re){var m=find(re);if(m){var w=m[0].replace(/^[\s.,;:+&]+/,"");ev.push(w);(out.why[cf]=out.why[cf]||[]).push(w);return m;}return null;}
+  function hit(re){var m=find(re);if(m){var w=m[0].replace(/^[\s.,;:+&()]+/,"");ev.push(w);(out.why[cf]=out.why[cf]||[]).push(w);return m;}return null;}
   // sex. "28F" and "34M" count only where a patient would be introduced, so "fell 3m from roof" and "fever 102F" do not
-  var NUM_SEX=/(?:^|[.,;]\s*|\b(?:pt|patient)\s+)(?:\d{1,2}\s?f|\d{2}\s?m)\b(?! (?:from|off|fall|high|height|drop|up|down|away|deep|then|walk))/i, byNum=find(NUM_SEX);
+  /* a two-digit number and a capital M or F anywhere, unless the number is a vital sign or a weight */
+  var OTHER_AGE=/\d\s*(?:yo|y\/o|y\.o|yrs?|years?|mo|months?|\/12)[\s-]*(?:old\b|child|boy|girl|man|woman|male|female|with\b|[,.;])/i;
+  function bare(re){ var m=find(re); return m&&!OTHER_AGE.test(t)&&!/(?:\b(?:hr|rr|bp|sats?|spo2|temp|t|wt|weight|bm|gcs|pulse|score|fever|bed|room|bay|tube|drain|catheter|foley|size|mum|mother|father|dad|wife|husband|partner|brother|sister|son|daughter|friend)\s*(?:of |is |[:=]\s*)?|[\d\/.])$/i.test(t.slice(0,m.index))?m:null; }
+  var NUM_SEX=/(?:^|[.,;]\s*|\b(?:pt|patient)\s+)(?:\d{1,2}\s?f|\d{2}\s?m)\b(?! (?:from|off|fall|high|height|drop|up|down|away|deep|then|walk))/i, byNum=find(NUM_SEX)||bare(NUM_SEX=/\b\d{2}\s?[MF]\b(?! (?:from|off|fall|high|height|drop|up|down|away|deep|then|walk))/);
   if(/\bnot pregnant\b/i.test(t)){ if(hit(/\b(f|female|woman|girl|lady)\b/i)) out.sex=2; }
-  else if(hit(/pregnan\w*|\b\d{1,2}\/40\b|gravid\w*/i)) out.sex=3;
-  else if(hit(/\b(f|female|woman|girl|lady)\b(?!\/u)|\bf\d{1,3}\b/i)||(byNum&&/f$/i.test(byNum[0])&&hit(NUM_SEX))) out.sex=2;
-  else if(hit(/\b(m|male|man|boy)\b|\bm\d{1,3}\b/i)||(byNum&&hit(NUM_SEX))) out.sex=1;
+  else if(hit(/pregnan\w*|(?:^|[^\d\/])(?:[4-9]|[1-3]\d|4[0-3])(?:\+\d)?\/40\b|gravid\w*/i)) out.sex=3;
+  else if(hit(/\b(f|female|woman|girl|lady|lass)\b(?!\/u)|\bf\d{1,3}\b/i)||(byNum&&/f$/i.test(byNum[0])&&hit(NUM_SEX))) out.sex=2;
+  else if(hit(/\b(m|male|man|boy|chap|bloke|gentleman)\b|\bm\d{1,3}\b|(?:elderly|yo|y\/o|y\.o\.|yrs?|old) gent\b|\bgent (?:of|aged|\d\d\b(?! ?mg))/i)||hit(/\b[Ll]ad\b/)||(byNum&&hit(NUM_SEX))) out.sex=1;
   // age
   cf="age";
   /* An age written beside the sex wins, so "M 45, cough 2 months" is 45. Then "34M", then an age in years, then in months. */
-  var yrs=null, m, SX="(?:m|f|male|female|man|woman|boy|girl|lady)", UNIT="yo|y\\/o|yrs?|years?|y",
-    YRS_SEX=new RegExp("\\b(\\d{1,3})[\\s-]*(?:(?:"+UNIT+")(?:[\\s-]*old)?[\\s,]+"+SX+"|\\s(?:male|female|man|woman|boy|girl|lady))\\b(?!\\/u)","i"),
-    SEX_AGE=/\b(?:m|f|male|female|man|woman|boy|girl|baby|infant)\s*,?\s*(\d{1,3})(?!\d|\.\d|\/(?!12\b))(\s*-?\s*(?:\/12\b|mo\b|months?\b|m\b))?(?!\s*-?\s*(?:weeks?|wks?|days?|hours?|hrs?)\b)/i;
+  var yrs=null, m, SX="(?:m|f|male|female|man|woman|boy|girl|lady|lad|lass|chap|bloke|gent|gentleman)", UNIT="yo|y\\.o\\.|y\\/o|yrs?|years?|y",
+    YRS_SEX=new RegExp("(?:^|[^\\d\\/])(\\d{1,3})[\\s-]*(?:(?:"+UNIT+")(?:[\\s-]*old)?[\\s,]+"+SX+"|\\s(?:male|female|man|woman|boy|girl|lady))\\b(?!\\/u)","i"),
+    SEX_AGE=/\b(?:m|f|male|female|man|woman|boy|girl|baby|infant|lady|lass|chap|bloke|gentleman|(?:lad|gent)(?= (?:of|aged|\d\d\b(?!\s?(?:%|mg)))))\s*,?\s*(?:of |aged? |in (?:his|her) )?(\d{1,3})(?!\d|\.\d|\/(?!12\b))(\s*-?\s*(?:\/12\b|mo\b|months?\b|m\b))?(?!\s*-?\s*(?:weeks?|wks?|days?|hours?|hrs?)\b)/i;
   if((m=hit(YRS_SEX))) yrs=parseInt(m[1],10);
   else if((m=hit(SEX_AGE))) yrs=parseInt(m[1],10)/(m[2]?12:1);
   else if(byNum){ hit(NUM_SEX); yrs=parseInt(/\d+/.exec(byNum[0])[0],10); }
@@ -659,27 +664,28 @@ function classify(note){
   if(yrs!==null&&yrs<=120){out.age=band(yrs);out.years=Math.floor(yrs);}
   // health event: trauma first
   cf="event";
-  var maj=[];
-  if(hit(/gcs\s*(?:of\s*)?(?:[3-9]|1[0-2])\b|unequal pupils|skull|can'?t move (?:his |her |their )?legs|paraly\w*|no power in (?:his |her |their |both )?legs|spinal (?:injur|cord|fract|#|tender)\w*|no sensation|depressed (?:skull )?fracture/i)) maj.push(4);
-  if(hit(/flail\w*|stab wound|rigid abdomen|penetrating|ha?emothorax|eviscerat\w*|pneumothorax|tension pneumo\w*|chest drain/i)) maj.push(5);
-  if(hit(/open (?:[\w\/]+ ){0,2}(?:tib\S*|fem\S*|fracture|#)|(?:femur|femoral|\bnof\b|hip) (?:fracture|#)|(?:fractured?|broken|#) (?:[\w-]+ ){0,2}(?:femur|\bnof\b|hip\b)|pulseless|compartment synd\w*|crush injury|degloving|mangled|limb[- ]threatening|traumatic amputation/i)) maj.push(6);
-  var mod=hit(/ha?ematoma block|sedation|regional block|nerve block|ketamine|bier'?s? block/i);
-  var min=hit(/steri-?strips?|sprain\w*|tubigrip|abrasion|graze\w*|bruis\w*|(?:light|dry|simple|clean) dressing|clean(?:ed)?(?: and|,| \+| &) dress(?:ed|ing)|strapping|buddy[- ]?strap\w*|glued?\b|splinter|first aid/i);
+  var maj=[], tet=/(?:mandib|jaw|punch|assault|\bface\b|facial|cheek)/i.test(t)&&!/lockjaw/i.test(t)?/suspected tetanus/i:/trismus|lockjaw|suspected tetanus/i;
+  if(hit(/gcs\s*(?:of\s*)?(?:[3-9]|1[0-2])\b|unequal pupils|skull|can'?t move (?:his |her |their )?legs|paraly\w*|no power in (?:his |her |their |both )?legs|no leg power|spinal (?:injur|cord|fract|#|tender)\w*|no sensation|depressed (?:skull )?fracture/i)) maj.push(4);
+  if(hit(/flail\w*|stab wound|rigid abdomen|penetrating|ha?emothorax|eviscerat\w*|pneumothorax|tension pneumo\w*|chest drain|(?:open|sucking) (?:[lr] |left |right )?chest wound|(?:pelvis|pelvic) (?:unstable|fracture|#)|unstable pelvis|splenectomy/i)) maj.push(5);
+  if(hit(/open (?:[\w\/]+ ){0,2}(?:tib\S*|fem\S*|fracture|#)|\?\s?nof\b|(?:femur|femoral|\bnof\b|hip) (?:fracture|#)|(?:fractured?|broken|#) (?:[\w-]+ ){0,2}(?:femur|\bnof\b|hip\b)|pulseless|compartment synd\w*|crush injury|degloving|fasciotom\w*|mangled|limb[- ]threatening|traumatic amputation/i)) maj.push(6);
+  var mod=hit(/ha?ematoma block|sedation|(?:reduc\w*|mua) (?:w|with|under) midaz\w*|regional block|nerve block|ketamine|bier'?s? block/i);
+  var min=hit(/steri-?strips?|sprain\w*|tubigrip|abrasion|graze\w*|bruis\w*|(?:light|dry|simple|clean) dressing|(?:clean|cool)(?:ed)?(?: and|,| \+| &) dress(?:ed|ing)|strapping|buddy[- ]?strap\w*|glued?\b|splinter|first aid/i);
   var LOCAL=/[Ss]utur\w*|[Ss]titch\w*|[Ll]ocal ana?esth\w*|\bLA\b|[Ll]idocaine|[Ll]ignocaine/, local=!!find(LOCAL);
   var laMinor=!!PROFILES[profileId].laIsMinor; /* the 2019 definition counts local anaesthetic as minor; the 2016 draft left it between minor and moderate */
-  var generic=!!find(/lacerat\w*|\blacs?\b|\bcuts?\b(?! (?:down|off|road|by))|\bgash\w*|fractur\w*|#|broken (?:arm|leg|wrist|ankle|rib|finger|toe|nose|bone|collar)\w*|wound(?! check)\w*|injur\w*|dislocat\w*|crush(?:ed)?\b(?! (?:chest|central))|\bfell\b(?! (?:asleep|ill|unwell|pregnant))|\bfall\b|\bburn(?:s|t|ed)?\b(?! (?:when|on) (?:pass|urin|pee))|scald\w*|puncture\w*|dog bite|bitten by a dog|twisted/i);
-  if(maj.length){out.event=maj[0]; out.alts=maj.slice(1); if(maj.length>1) out.flag=FLAG_POLY;}
+  var generic=!!find(/lacerat\w*|\blacs?\b|\bcuts?\b(?! (?:down|off|road|by))|\bgash\w*|fractur\w*|#|broken (?:arm|leg|wrist|ankle|rib|finger|toe|nose|bone|collar)\w*|wound(?! check)\w*|injur\w*|dislocat\w*|crush(?:ed)?\b(?! (?:chest|central))|\bfell\b(?! (?:asleep|ill|unwell|pregnant))|\bfall\b|\bburn(?:s|t|ed)?\b(?! (?:when|on) (?:pass|urin|pee))|scald\w*|puncture\w*|dog bite|bitten by a dog|twisted|rolled (?:[lr] |left |right |his |her )?ankle/i);
+  if(!maj.length&&find(tet)){ hit(tet); out.event=15; }
+  else if(maj.length){out.event=maj[0]; out.alts=maj.slice(1); if(maj.length>1) out.flag=FLAG_POLY;}
   else if(mod&&min){out.event=7; out.alts=[8]; out.flag=FLAG_BOTH;}
   else if(mod){out.event=7; out.alts=[8];}
   else if(min){out.event=8; if(local&&!laMinor) out.flag=FLAG_LOCAL;}
   else if(generic&&local&&laMinor){out.event=8; hit(LOCAL);}
   else if(generic){out.flag=local?FLAG_LOCAL:FLAG_SEV; out.alts=[8,7];}
   else{
-    var med=[[13,/measles|koplik/i],[14,/mening\w*|neck stiff\w*/i],[15,/tetanus(?! (?:jab|booster|shot|vacc|tox|given|up to|status|utd|cover))|trismus|lockjaw/i],[16,/flaccid/i],[17,/ha?emorrhagic fever/i],[12,/jaundice\w*|yellow (?:eyes|skin|sclera\w*)/i],
-     [11,/bloody (?:loose )?(?:diarrh\w*|stools?|poo)|blood(?: and mucus|\+mucus)? in (?:the |his |her )?(?:stools?|poo)|dysentery/i],[10,/diarrh\w*|\bd ?(?:&|\+|and) ?v\b|(?:loose|watery|runny) (?:stools?|poos?|motions?)|gastroenteritis/i],[23,/obstructed labou?r|\bpph\b|postpartum ha?em\w*|eclamp\w*|antepartum|\bpv bleed\w*|miscarr\w*|retained placenta|waters broke/i],
-     [19,/appendic\w*|perforat\w*|strangulat\w*|peritonitis|acute abdomen|torsion|bowel obstruction/i],[20,/asthma\w*|stemi|heart attack|\bstroke\b|facial droop|pulmonary embol\w*|poison\w*|carbon monoxide|overdose|seizure\w*|convuls\w*|\bdka\b|\bhypo(?:glyc\w*)?\b|anaphyla\w*|snake ?bite/i],
-     [9,/cough\w*|pneumonia|sore throat|(?:respiratory|chest) infection|\buri\b|\burti\b|\blrti\b|bronchiolitis|croup|tonsillitis|runny nose|coryza\w*/i],[20,/chest pain/i],[24,/\bmuac\b|wasting|malnutrition|\bsam\b/i],[22,/panic\w*|acute stress|anxi\w*|flashbacks?|nightmares?|reliving|insomnia|(?:not|can'?t|cannot|unable to) sleep\w*|low mood|tearful|psychosis|psychotic|suicid\w*/i],
-     [21,/\brash\w*|scabies|burrows|impetigo|fungal|cellulitis|eczema|dermatitis|ringworm|\bitch\w*|\bboils?\b/i],[18,/fever|febrile|pyrexia/i]];
+    var med=[[23,out.sex===3?/[2-4]\+ prot\w*|waters gone/i:/$^/],[13,/measles|koplik/i],[14,/mening\w*|neck stiff\w*/i],[15,/tetanus(?! (?:jab|booster|shot|vacc|tox|given|up to|status|utd|cover))|trismus|lockjaw/i],[16,/flaccid/i],[17,/ha?emorrhagic fever/i],[12,/jaundice\w*|yellow (?:eyes|skin|sclera\w*)/i],
+     [11,/bloody (?:loose )?(?:diarrh\w*|stools?|poo)|blood(?: and mucus|\+mucus)? in (?:the |his |her )?(?:stools?|poo)|dysentery/i],[10,/diarrh\w*|\bd ?(?:&|\+|and) ?v\b|(?:loose|watery|runny|rice[- ]?water) (?:stools?|poos?|motions?)|gastroenteritis/i],[23,/obstructed labou?r|\bpph\b|postpartum ha?em\w*|eclamp\w*|antepartum|\bpv bleed\w*|miscarr\w*|retained placenta|waters broke|pre-?eclampsia|(?:cat(?:egory)? ?[1-4]|emergency) section|fetal (?:brady|tachy)\w*/i],
+     [19,/appendic\w*|perforat\w*|strangulat\w*|peritonitis|acute abdomen|torsion|bowel obstruction|(?:incarcerated|irreducible|obstructed) (?:[\w-]+ ){0,2}hernia/i],[20,/asthma\w*|\bn?stemi\b|heart attack|\bstroke\b|facial droop|pulmonary embol\w*|poison\w*|carbon monoxide|overdose|seizure\w*|convuls\w*|\bdka\b|\bhypo(?:glyc\w*)?\b|anaphyla\w*|snake ?bite/i],
+     [9,/cough\w*|pneumonia|sore throat|(?:respiratory|chest) infection|\buri\b|\burti\b|\blrti\b|bronchiolitis|croup|tonsillitis|runny nose|coryza\w*/i],[20,/chest pain|crushing cp\b/i],[24,/\bmuac\b|wasting|malnutrition|\bsam\b/i],[22,/panic\w*|acute stress|anxi\w*|flashbacks?|nightmares?|reliving|insomnia|(?:not|can'?t|cannot|unable to) sleep\w*|low mood|tearful|hearing voices|paranoi\w*|grandiose|psychosis|psychotic|suicid\w*/i],
+     [21,/\brash\w*|scabies|burrows|impetigo|fungal|cellulitis|eczema|dermatitis|ringworm|\bitch\w*|\bboils?\b/i],[18,/fever|febrile|pyrexia/i],[22,/bipolar/i]];
     for(var i=0;i<med.length;i++){ if(hit(med[i][1])){out.event=med[i][0];break;} }
     if(out.event===null){ for(var k2=0;k2<OTHER_KINDS.length;k2++){ if(OTHER_KINDS[k2][1]&&hit(OTHER_KINDS[k2][1])){ out.event=OTHER_ID; out.sub=OTHER_KINDS[k2][0]; break; } } }
   }
@@ -689,15 +695,23 @@ function classify(note){
   for(var j=0;j<pr.length;j++){ if(hit(pr[j][1])) out.procs.push(pr[j][0]); }
   // outcome
   cf="outcome";
-  var oc=[[37,/dead on arrival|\bdoa\b/i],[32,/no (?:follow[- ]?up|f\/u|review|r\/?v)\b|nothing further/i],[38,/\bdied\b|death in/i],[38,/\bRIP\b/],[36,/against (?:medical )?advice|\bama\b|self-?discharg\w*|absconded/i],[35,/\brefer(?:s|red|ral|ring)?\b|transfer\w*|\btfr\b|sent (?:on )?to (?:the )?(?:type|hospital|field hospital|surg)\S*|(?:by|via) (?:helicopter|air) to|helicopter to|medevac\w*|evacuated to (?:the )?(?:type|hospital)/i],[34,/admi(?:t\w*|ssion)|(?:keep|kept|keeping)(?: (?:him|her|them))? (?:in|overnight)|overnight (?:obs|stay)|to the ward/i],[39,/rehab\w*/i],[33,/follow[- ]?up|(?:review|return|(?:^|[.,;&+]\s*|\b(?:come|coming|bring|see) )back|rv|r\/v|recheck|check|clinic)(?: here| again)? (?:in )?(?:\d+(?:\/\d+)?|(?:mon|tues?|wed|thur?s?|fri|sat|sun)(?:day)?\b|a|one|two|three|1\/52|2\/52|tomorrow|next)\b|come back(?! if)|(?:wound|next|dressing|bp) (?:check|change|chg)|re-?check|\bf\/u\b/i],[32,/(?:^|[.,;:+&]|\b(?:sent|send|went|go|goes|gone|discharged?|d\/c|allowed|and|then|dc))\s*home\b(?! (?:was|is|badly|destroyed|collaps|flood|flatten|lost|ruin|wreck|damag|under|gone))|discharged\b|\bd\/c\b/i]];
-  /* a relative's death is not this patient's outcome */
-  var t0=t; t=t.replace(/\b(?:mother|mum|father|dad|wife|husband|partner|son|daughter|brother|sister|parents?|family|friend|neighbour|(?:his|her|their) (?:child|children|baby))s? (?:who |has |have |had |was |were )?(?:died|killed)/gi,function(x){return x.replace(/./g," ");});
+  var oc=[[37,/dead on arrival|\bdoa\b/i],[32,/no (?:further )?(?:follow[- ]?up|f\/u|review|r\/?v)\b|nothing further/i],[38,/\bdied\b|death in/i],[38,/\bRIP\b/],[36,/(?:against|vs) (?:medical )?advice|own discharge|\bama\b|self-?discharg\w*|absconded/i],[35,/\brefer(?:s|red|ral|ring)?\b|transfer(?:red|ring|s)?\b(?! to (?:the )?ward)|\btfr\b(?! to (?:the )?ward)|\btx to (?=neuro|trauma|burns|regional|specialist)|\btx (?=(?:(?:neuro\w*|regional|specialist)(?: (?:unit|cent(?:re|er)|team|hosp\w*))?|(?:trauma|burns) (?:unit|cent(?:re|er)|team))\s*(?:[.,;]|$))|blue[- ]?light\w* to|helo to|accepted by (?!(?:[\w-]+ )?family)|sent to (?:regional|dgh|(?:the )?(?!x-?ray)[\w-]+ unit)|sent (?:on )?to (?:the )?(?:type|hospital|field hospital|surg)\S*|(?:by|via) (?:helicopter|air) to|helicopter to|medevac\w*|evacuated to (?:the )?(?:type|hospital)/i],[34,/admi(?:t\w*|ssion)|(?:keep|kept|keeping)(?: (?:him|her|them))? (?:in|overnight)|overnight (?:obs|stay)|stay(?:s|ing)? in(?=\s*(?:[.,;]|$|overnight|tonight|for\b))|\bin for (?:o2|iv|obs)/i],[39,/rehab\w*/i],[33,/follow[- ]?up|(?:review|return|(?:^|[.,;&+]\s*|\b(?:come|coming|bring|see) )back|rv|r\/v|recheck|check|clinic)(?: here| again)? (?:in )?(?:\d+(?:\/\d+)?(?![^.,;]{0,20}\b(?:ago|yesterday)\b)|(?:mon|tues?|wed|thur?s?|fri|sat|sun)(?:day)?\b|a|one|two|three|1\/52|2\/52|tomorrow|next)\b|come back(?! (?:only )?if)|(?:wound|next|dressing|bp) (?:check|change|chg)|re-?check|re-?scan|(?:stitches|sutures|clips) out in|see (?:again|\d+\/\d)|(?:appt|appointment|clinic|(?:see|own) gp|r\/?v|review) (?:in )?(?:am\b|\d)(?![^.,;]{0,20}\b(?:ago|yesterday)\b)|\bf\/u\b/i],[32,/(?:^|[.,;:+&]|\b(?:sent|send|went|go|goes|gone|discharged?|d\/c|allowed|and|then|dc|off))\s*home\b(?! (?:was|is|badly|destroyed|collaps|flood|flatten|lost|ruin|wreck|damag|under|gone))|discharged\b|\bd\/c\b/i]];
+  /* a relative's death or admission is not this patient's outcome */
+  var t0=t; t=t.replace(/\b(?:mother|mum|father|dad|wife|husband|partner|son|daughter|brother|sister|parents?|family|friend|neighbour|baby|(?:his|her|their) (?:child|children|baby))s? (?:who |has |have |had |was |were )?(?:died|killed|(?:still )?(?:in|on) (?:the )?(?:icu|itu|hdu|ward|hospital|theatre))/gi,function(x){return x.replace(/./g," ");});
+  /* a ward, ICU or theatre is only where the patient went if the note does not then send them home */
+  if(!find(oc[oc.length-1][1])) oc.splice(6,0,[34,/(?:to(?: the)?|on(?: the)?|then|isolation|postnatal|kept on) (?:[\w-]+ )?ward(?=\s*(?:[.,;]|$))|\b(?:hdu|icu|itu)(?: bed)?(?=\s*(?:[.,;]|$))|(?:to|for|in) theatre/i]);
   for(var k=0;k<oc.length;k++){ if(hit(oc[k][1])){out.outcome=oc[k][0];break;} }
   t=t0;
   // relation to the event
   cf="relation";
-  var rl=[[42,/unrelated|\bnot (?:\w+ )?(?:related|connected|due) to|not (?:quake|flood|storm|blast)[- ]related|nothing to do (?:with|w\/)|before the (?:quake|earthquake|flood|storm|blast)|chronic|long-?standing|pre-?existing|routine/i],[41,/(?:family|people|household|internally|been|were|now) displaced|\bidps?\b|\bcamp\b|shelter|evac(?:uated|uation)? (?:centre|cent|from)|(?:living|staying|sleeping) (?:in|at|on|out|rough)|(?:ran|run|running) out of(?! breath)|\bout of (?:his |her )?(?:inhalers?|insulin|tablets|meds|medic\w*)|(?:lost|ruined) (?:his |her |their |all )?(?:tablets|meds|medic\w*|inhalers?|insulin)|(?:tablets|meds|medic\w*|inhalers?|insulin) (?:all )?(?:lost|ruined|washed away|gone|under)|clean(?:ing)?[- ]?up|clearing|\bclear (?:the|rubble|debris|mud|his|her|their|up)\b|repairing|mending|rebuilding|generator|contaminated water|flood ?water/i],[40,/earthquake|quake|collaps\w*|wall fell|flood\w*|cyclone|debris|rubble|\bbeam\b|landslide|mudslide|tsunami|blast|explosion|storm|hurricane|tornado|aftershock|trapped/i]];
+  var rl=[[42,/unrelated|no (?:known |clear |obvious )?link (?:to|with)|(?:nil|nowt) to do (?:with|w)\b|\bnot (?:\w+ )?(?:related|connected|due) to|not (?:quake|flood|storm|blast)[- ]related|nothing to do (?:with|w\/)|before the (?:quake|earthquake|flood|storm|blast)|chronic|long-?standing|pre-?existing|routine/i],[41,/(?:family|people|household|internally|been|were|now) displaced|\bidps?\b|\bcamp\b|shelter|evac(?:uated|uation)? (?:centre|cent|from)|(?:living|staying|sleeping) (?:in|at|on|out|rough)|(?:ran|run|running) out of(?! breath)|\bout of (?:his |her )?(?:inhalers?|insulin|tablets|meds|medic\w*)|(?:lost|ruined) (?:his |her |their |all )?(?:tablets|meds|medic\w*|inhalers?|insulin)|(?:tablets|meds|medic\w*|inhalers?|insulin) (?:all )?(?:lost|ruined|washed away|gone|under)|clean(?:ing)?[- ]?up|clearing|\bclear (?:the|rubble|debris|mud|his|her|their|up)\b|repairing|mending|rebuilding|generator|contaminated water/i],[40,/earthquake|quake|earth tremor|(?:in|since|after) the (?:tremor|gale|eruption)|collapsed? (?:of |build|bldg|house|home|flat|roof|wall|school|hall|block|ceiling|shop|bridge|tunnel)\w*|(?:building|bldg|house|home|flats?|roof|wall|school|hall|block|ceiling|shop|bridge|tunnel) (?:has |had )?collaps\w*|house slid|mudslide|landslip|high winds?|wildfire|bushfire|volcan\w*|ash (?:cloud|fall)|cyclone|wall fell|flood\w*|cyclone|debris|rubble|\bbeam\b|landslide|mudslide|tsunami|blast|explosion|storm|hurricane|tornado|aftershock|trapped/i]];
   for(var r=0;r<rl.length;r++){ if(hit(rl[r][1])){out.relation=rl[r][0];break;} }
+  /* "Direct" means the event itself did it. An injury or acute distress can be; an illness or a long-term condition in a note that
+     names the event is nearly always from conditions afterwards (water, crowding, lost medicines), so suggest Indirect. */
+  if(out.relation===40&&out.event!==null&&out.event>8&&out.event!==22){
+    if(/inhal(?:ation|ed)|drown\w*|\bfell\b|\bfall(?:ing|en)?\b|thrown|knocked|struck|collapsed on|\bhit (?:his |her |their )?head|trapped|pulled from|dug out|\bhit (?:him|her|by)\b|during|blast|explosion|rubble|\bbeam\b/i.test(t)){ out.relation=null; delete out.why.relation; } /* could be either: leave it to the person */
+    else out.relation=41;
+  }
   // protection
   cf="prot";
   if(hit(/sexual\w*|\brape\w*|\bsgbv\b/i)) out.prot.push(45);

@@ -30,7 +30,7 @@ Open the page once with a connection. After that it works with no signal, and on
 
 - Not validated. No real raters have used it.
 - Not a medical record. The UK EMT record is paper by design.
-- The rules are English only, and they miss things. On 40 made-up notes by a writer (an AI) who had not seen the rules, across sex, age, event, outcome and relation (200 boxes), the first scoring gave 141 right suggestions, 14 wrong and the rest left for the person. The rules were then corrected using those notes, so a later score on them would flatter Stet.
+- The rules are English only, and they miss things. Last blind test, on 60 made-up notes by a writer (an AI) who had not seen the rules, across sex, age, event, outcome and relation (300 boxes): 235 right suggestions, 12 wrong, the rest left for the person. Those notes were then used to fix bugs, so a fair later score needs new ones. No clinician has checked the expected answers.
 
 ## Files
 
