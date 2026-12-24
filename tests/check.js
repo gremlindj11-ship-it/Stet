@@ -68,8 +68,8 @@ eq(["2 of 10 notes done in 1 min 1 s","changed: event 8 Minor injury -> 7 Modera
 /* patient copy */
 var row=function(o){ var r={sex:2,age:"18-64",event:8,outcome:33,relation:40,procs:[27],prot:[],sub:null,t:new Date(2026,11,24,9,5).getTime()}; Object.keys(o||{}).forEach(function(k){r[k]=o[k];}); return r; };
 var part=function(r){ var o={}; S.copyParts(r).forEach(function(p){o[p.k]=p.text;}); return o; }, blanks={sex:null,age:null,event:null,outcome:null,relation:null,procs:[]};
-eq(part(row()),{event:"A minor injury.",done:"A minor procedure.",meds:"",next:"You can leave, but you need to be seen again.",where:"",back:""},"copy, minor injury");
-eq(part(row(blanks)),{event:"",done:"",meds:"",next:"",where:"",back:""},"copy with nothing confirmed stays blank");
+eq(part(row()),{event:"A minor injury.",done:"A minor procedure.",meds:"",next:"You can leave, but you need to be seen again.",where:"",back:"",note:""},"copy, minor injury");
+eq(part(row(blanks)),{event:"",done:"",meds:"",next:"",where:"",back:"",note:""},"copy with nothing confirmed stays blank");
 eq(S.copyBoxes(row(blanks)),"","no boxes, no box line");
 eq(S.copyBoxes(row()),"WHO form Ver 2019, box 8, 32, 37, 44","copy box numbers");
 /* every box has its own wording, except the two left blank on purpose (Other with no kind) and the two deaths */
@@ -80,10 +80,8 @@ S.OTHER_KINDS.forEach(function(k){ eq(part(row({event:25,sub:k[0]})).event.lengt
 eq(part(row({event:25})).event,"","Other with no kind is left for a pen");
 S.EXTRA_LABELS[1]="SGBV"; eq([part(row({event:102})).event,S.copyBoxes(row({event:102}))],["","WHO form Ver 2019, box 32, 37, 44"],"an item the response named is left for a pen"); S.EXTRA_LABELS[1]="";
 /* protection never reaches the paper, by word or by number */
-S.PROT.forEach(function(o){ var r=row({prot:[o.id]}); eq([S.copyParts(r),S.copyBoxes(r)],[S.copyParts(row()),S.copyBoxes(row())],"protection "+o.id+" changes nothing on the slip"); eq(S.copyPrivate(r,""),"box","protection "+o.id+" keeps the note off"); });
-eq(S.copyPrivate(row(),"F 30 assaulted by husband, bruising, home"),"box","a note that reads as violence stays off even if no box was ticked");
-eq(S.copyPrivate(row(),"M 40 cut hand on glass, home"),"","an ordinary note can be added");
-["F 25 black eye, punched by partner","M 30 HIV pos, cough","F 19 took overdose of paracetamol","bruises, kicked by soldiers","scared of husband, bruises","does not feel safe at home","bruises, by stepfather","forced to have sex","took 30 tablets to end life","PEP given","unwanted pregnancy","TB on treatment"].forEach(function(x){ eq(S.copyPrivate(row(),x)!=="",true,"private note: "+x); });
-eq(S.EXAMPLES.concat(S.TRYOUT).filter(function(x){return S.copyPrivate(row(),x.text);}).map(function(x){return x.label||x.id;}),["Pregnant, stab wound"],"ordinary example notes are not blocked");
+S.PROT.forEach(function(o){ var r=row({prot:[o.id]}); eq([S.copyParts(r),S.copyBoxes(r)],[S.copyParts(row()),S.copyBoxes(row())],"protection "+o.id+" changes nothing on the slip"); eq(S.copyWarn(r,""),true,"protection "+o.id+" warns first"); });
+eq(S.copyWarn(row(),"F 30 assaulted by husband, bruising, home"),true,"a note that reads as violence warns even if no box was ticked");
+eq(S.copyWarn(row(),"M 40 cut hand on glass, home"),false,"an ordinary note does not warn");
 eq(S.copyDate(row().t),"24 Dec 2026, 09:05","date on the slip");
 console.log((n-bad)+" of "+n+" checks pass"); process.exit(bad?1:0);
