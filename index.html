@@ -255,6 +255,36 @@ table.kinds{border-collapse:collapse;margin:4px 0;font-size:14px}table.kinds td{
   #tally{font-size:12px} #tally td,#tally th{padding:1px 6px}
 }
 
+/* patient copy: always black on white, as wide as a till receipt, on screen as on paper */
+button.copybtn{min-height:44px;padding:6px 14px;margin-left:10px;float:right;font-size:14px;border-width:1.5px}
+#toast::after{content:"";display:block;clear:both}
+@media (max-height:700px) and (max-width:820px){button.copybtn{min-height:34px;padding:2px 12px;margin-block:-2px}}
+#pcopy{position:fixed;inset:0;background:var(--bg);z-index:6;display:flex;flex-direction:column}
+.pc-tip{margin:0;font-size:14px;line-height:1.35}
+#pc-gate p{margin:8px 0 14px;font-size:16px}#pcopy.gated #pc-print,#pcopy.gated .pc-tip,#pcopy.gated .pc-scroll,#pcopy.gated .pc-foot{display:none}
+.pc-scroll{flex:1;min-height:0;overflow-y:auto}
+.slip{width:72mm;max-width:100%;margin:0 auto;padding:4mm 3mm;background:#fff;color:#000;border:1px solid #999;font:500 15px/1.3 var(--body);overflow-wrap:break-word}
+.slip h3{font-size:18px;line-height:1.1;letter-spacing:0;color:#000;margin:0 0 4px}
+.slip p{margin:0;font-size:13px}
+.slip .sf{margin-top:9px;break-inside:avoid}
+.slip .sl{font-size:13px;font-weight:700}
+.slip .sv{min-height:24px;white-space:pre-wrap;border-radius:3px}
+.slip .sv:empty,.slip .pen{border-bottom:1px solid #000;border-radius:0;min-height:30px}
+@media screen{.slip .sf[data-k=name]{display:none}} /* never typed: a line on the paper only */
+.slip .sv:empty::before{content:"tap to type, or leave for a pen";color:#666;font-size:13px}
+.slip .sv:focus{outline:2px solid #c44700;outline-offset:2px}
+.slip .sx{margin-top:10px;padding-top:6px;border-top:1px dashed #000}
+.pc-foot{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.3}
+#pcopy .toast{min-height:0;margin:0;color:var(--ink)}#pcopy .toast:empty{display:none}
+@media print{
+  body.copying .wrap>*:not(#pcopy),body:not(.copying) #pcopy,#pc-gate{display:none!important}
+  body.copying #pcopy,body.copying .sheet-in,body.copying .pc-scroll{position:static;display:block!important;overflow:visible;max-width:none;margin:0;padding:0;background:#fff}
+  body.copying .sheet-head,body.copying .pc-tip,body.copying .pc-foot{display:none!important}
+  body.copying .slip{margin:0;border:0;padding:0 1mm}
+  .slip .sv:empty::before{content:""}
+  .slip .sf[data-k=meds] .sv:empty,.slip .sf[data-k=back] .sv:empty,.slip .sf[data-k=note] .sv:empty{min-height:60px;background:linear-gradient(#000,#000) 0 29px/100% 1px no-repeat;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
 .tl.cap{flex-direction:column;gap:2px}
 .tl.cap small{font:700 12px/1.05 var(--body);color:var(--muted);overflow-wrap:anywhere}
 .tl.cap.sugg small{color:var(--sugg)}
@@ -370,6 +400,17 @@ h1.logo svg{height:24px;width:auto;display:block}
     <div class="sheet-head"><h2 id="sheet-title"></h2><button id="sheet-defs" aria-pressed="false">Definitions</button><button id="sheet-close" class="primary">Done</button></div>
     <input type="search" id="sheet-q" placeholder="Search this list: word or number" autocomplete="off" aria-label="Search this list">
     <div id="sheet-list"></div>
+  </div>
+</div>
+
+<div id="pcopy" hidden role="dialog" aria-modal="true" aria-labelledby="pc-title">
+  <div class="sheet-in">
+    <div class="sheet-head"><h2 id="pc-title">Patient copy</h2><button type="button" id="pc-close">Close</button><button type="button" id="pc-print" class="primary">Print</button></div>
+    <div id="pc-gate" hidden><p>For you, before you turn the phone round: this patient may have a protection concern. It is not on the copy. Someone else may read the paper. Ask the patient if it is safe to carry.</p><button type="button" class="primary" id="pc-go">Show the copy</button></div>
+    <p class="pc-tip" id="pc-tip">Someone else may read this. Check it with the patient. Tap any line to change it.</p>
+    <div class="pc-scroll"><div class="slip" id="slip"></div></div>
+    <div class="pc-foot"><span>No printer? Let the patient photograph the slip. Changes here are not saved.</span></div>
+    <div class="toast" id="pc-msg" role="status"></div>
   </div>
 </div>
 
@@ -491,12 +532,12 @@ var OTHER_KINDS=[["Hypertension",/hypertens\w*|(?:high|raised) (?:blood pressure
 /* offline recommendation helpers */
 function outcomePrior(ev){ if(ev===4||ev===5||ev===6) return [35,34]; if(ev===19||ev===20) return [34,35]; if(ev===7) return [33,32]; return [32,33]; }
 var PROFILES={
- who2019:{label:"WHO daily reporting form, Ver 2019 WHO",extras:true,mm:true,laIsMinor:true,
+ who2019:{label:"WHO daily reporting form, Ver 2019 WHO",slip:"WHO form Ver 2019",extras:true,mm:true,laIsMinor:true,
   src:"Numbers, labels and injury definitions from the official daily reporting form and definitions sheet (Ver 2019 WHO) in the WHO EMT MDS pack.",
   no:{19:23,20:24,21:25,22:26,23:27,24:28,25:29,26:30,27:32,28:31,29:33,30:34,31:35,32:36,33:37,34:40,35:39,36:38,37:41,38:42,39:43,40:44,41:45,42:46,43:47,44:48,45:49,46:50,101:19,102:20,103:21,104:22},
   names:{20:"Medical emergency (non-infectious)",23:"Obstetric complications",25:"Other diagnosis, not specified above",26:"Major procedure (excluding limb amputation)",27:"Minor surgical procedure",28:"Limb amputation, excluding digits",31:"Obstetrics, others",32:"Discharge without medical follow-up",33:"Discharge with medical follow-up",35:"Referral",36:"Discharge against medical advice",38:"Death within facility",39:"Requiring long-term rehabilitation",40:"Directly related to event",41:"Indirectly related to event",42:"Not related to event",45:"Sexual and gender-based violence (SGBV)"},
   defs:{4:"Any major trauma to the scalp, skull, brain and spinal cord requiring hospitalization and/or general anesthesia.",5:"Any major trauma involving the chest and abdomen requiring hospitalization and/or general anesthesia.",6:"Any upper and lower extremity injures requiring hospitalization and/or spinal or general anesthesia.",7:"Injury that can be treated as an outpatient requiring conscious sedation or regional anesthesia excluding spinal anesthesia.",8:"Injury that requires first aid and light dressing care with/without local anesthesia."}},
- draft2016:{label:"Working group draft v0.94 (2016), 46 items",extras:false,mm:false,laIsMinor:false,defs:{},
+ draft2016:{label:"Working group draft v0.94 (2016), 46 items",slip:"WHO draft form v0.94",extras:false,mm:false,laIsMinor:false,defs:{},
   src:"Working group report, daily reporting form v0.94. Older numbering, no response-specific items.",no:{},names:{}}
 };
 var profileId="who2019";
@@ -742,6 +783,42 @@ function tryText(T){
   L.push("","Compared with paper: "+(fb.paper||"not answered"),"What slowed me down: "+(fb.slow||"not answered"),"Boxes that were missing or wrong: "+(fb.box||"not answered"));
   return L.join("\n");
 }
+/* ---------- patient copy: a receipt-sized slip the patient takes away ----------
+   Built only from confirmed boxes. A box nobody confirmed leaves a blank line for a pen: Stet never fills it in and never writes advice.
+   Items 19 to 22 are named by the response, and that name could be a sensitive one, so they are left for a pen too, and their number is not printed.
+   No free text from the note is ever put on it. Protection boxes never reach the paper or its box numbers, because someone else may read it. PLAIN is the whole wording, in one place so a clinician can check it. */
+var PLAIN={
+ event:{4:"A serious injury to the head or spine.",5:"A serious injury to the chest or belly.",6:"A serious injury to an arm or leg.",7:"A moderate injury.",8:"A minor injury.",
+  9:"An infection of the nose, throat or chest.",10:"Watery diarrhoea.",11:"Diarrhoea with blood.",12:"Yellow skin or eyes (jaundice).",13:"Possible measles.",14:"Possible meningitis.",15:"Possible tetanus.",
+  16:"Sudden floppy weakness (acute flaccid paralysis).",17:"A fever illness that can cause bleeding (acute haemorrhagic fever).",18:"A fever. The cause is not known yet.",
+  19:"A surgical emergency, not an injury.",20:"A medical emergency.",21:"A skin problem.",22:"A mental health problem.",23:"A problem with pregnancy or birth.",24:"Severe malnutrition."},
+ kind:{"Hypertension":"High blood pressure.","Diabetes":"Diabetes.","Cardiovascular disease":"A heart or circulation problem.","Asthma or COPD":"Asthma or COPD.","Muscle or joint pain":"Muscle or joint pain.","Epilepsy":"Epilepsy.",
+  "Stomach or gut":"A stomach or gut problem.","Eye or ear":"An eye or ear problem.","Pregnancy check":"A pregnancy check.","Urinary":"A urinary problem.","Headache":"Headache.","Medicines ran out":"Your medicines ran out."},
+ procs:{26:"An operation (major procedure).",27:"A minor procedure.",28:"An amputation.",29:"A vaginal birth.",30:"A caesarean birth.",31:"A pregnancy or birth procedure (other)."},
+ outcome:{32:"You can leave. No return visit is planned.",33:"You can leave, but you need to be seen again.",34:"You are staying here for care.",35:"You are being sent to another place for care.",36:"You chose to leave before your care was finished.",39:"You need long-term rehabilitation."},
+ where:{33:"When and where",35:"Where to go",39:"Where to go"}
+};
+/* no slip for someone who has died */
+function copyAllowed(r){ return r.outcome!==37&&r.outcome!==38; }
+/* the note never reaches the slip. A protection box, or a note the rules read as one, brings up a warning for the clinician first. */
+function copyWarn(r,note){ return !!((r.prot||[]).length||classify(note||"").prot.length); }
+function copyParts(r){
+  var ev=r.event===null||r.event===undefined?"":r.event===OTHER_ID?(PLAIN.kind[r.sub]||""):PLAIN.event[r.event]||"";
+  var next=PLAIN.outcome[r.outcome]||"", L=[
+    {k:"event",label:"What happened",text:ev},
+    {k:"done",label:"What was done",text:(r.procs||[]).map(function(id){return id===31&&profileId==="draft2016"?"":PLAIN.procs[id]||"";}).filter(Boolean).join(" ")},
+    {k:"meds",label:"Medicines given",text:""},
+    {k:"next",label:"What happens next",text:next}];
+  if(!next||PLAIN.where[r.outcome]) L.push({k:"where",label:PLAIN.where[r.outcome]||"When and where",text:""});
+  L.push({k:"back",label:"Come back if",text:""},{k:"note",label:"Note for the next clinician",text:""});
+  return L;
+}
+/* so the next team can put the visit back on the form from the paper alone */
+function copyBoxes(r){
+  var ns=[r.event].concat(r.procs||[],[r.outcome,r.relation]).filter(function(v){return v!==null&&v!==undefined&&v<100;}).map(no).sort(function(a,b){return a-b;});
+  return ns.length?PROFILES[profileId].slip+", box "+ns.join(", "):"";
+}
+function copyDate(t){ var d=new Date(t), z=function(n){return (n<10?"0":"")+n;}; return d.getDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]+" "+d.getFullYear()+", "+z(d.getHours())+":"+z(d.getMinutes()); }
 /* reference answer and "between definitions" marker for the chosen form version */
 function vg(v){var a=v.alt&&v.alt[profileId];return {ref:a?a.ref:v.ref,hard:a?!!a.hard:!!v.hard};}
 /* Ten made-up notes for the try-out (#tryout). Written by someone who had not seen the rules, and kept apart from the study's cases
@@ -966,6 +1043,7 @@ $("sheet-close").addEventListener("click",closeSheet);
 $("sheet-defs").addEventListener("click",function(){ sheetDefs=!sheetDefs; this.textContent=sheetDefs?"Grid":"Definitions"; this.setAttribute("aria-pressed",String(sheetDefs)); renderSheet(); });
 document.addEventListener("keydown",function(e){
   if(document.body.getAttribute("data-view")!=="capture") return;
+  if(!$("pcopy").hidden){ if(e.key==="Escape") closeCopy(); return; }
   var open=!$("sheet").hidden, t=e.target, typing=t&&(t.tagName==="TEXTAREA"||t.tagName==="SELECT"||(t.tagName==="INPUT"&&!/^(button|checkbox|radio)$/.test(t.type)));
   if(e.key==="Escape"){ if(open) closeSheet(); else if($("find").value){ $("find").value=""; renderFields(); } else if(typing) t.blur(); return; }
   if(open) return;
@@ -1078,7 +1156,8 @@ $("save-rec").addEventListener("click",function(){
   var day=load("mds.day",[]); day.push(row); save("mds.day",day);
   undoSnap={t:row.t,note:$("note").value,rec:JSON.stringify(rec)};
   resetCapture();
-  $("toast").innerHTML="Saved "+n+" of 5 fields. Patient "+day.length+'. <button type="button" class="lnk" id="undo">Undo</button>';
+  $("toast").innerHTML=(copyAllowed(row)?'<button type="button" class="copybtn" id="open-copy">Patient '+day.length+' copy</button>':"")+"Saved "+n+" of 5 fields. Patient "+day.length+'. <button type="button" class="lnk" id="undo">Undo</button>';
+  copyOf=copyAllowed(row)?makeCopy(row,day.length,undoSnap.note):null;
 });
 var undoSnap=null;
 $("toast").addEventListener("click",function(e){
@@ -1088,8 +1167,38 @@ $("toast").addEventListener("click",function(e){
   if(!last||last.t!==undoSnap.t){ $("toast").textContent="Could not undo: the list changed."; undoSnap=null; return; }
   day.pop(); save("mds.day",day);
   $("note").value=undoSnap.note; runRules(); rec=JSON.parse(undoSnap.rec); renderFields(); undoSnap=null;
-  $("toast").textContent="Save undone. The patient is back on screen.";
+  dropCopy(); $("toast").textContent="Save undone. The patient is back on screen.";
 });
+/* ---------- patient copy ----------
+   Offered in the line that appears after a save, so a patient who doesn't need one costs no tap. Nothing on it is stored. */
+var copyOf=null;
+/* everything the slip says is fixed at the save, so a later change of form version, item names or team cannot rewrite it */
+function makeCopy(row,n,note){ return {n:n,t:row.t,warn:copyWarn(row,note),parts:copyParts(row),boxes:copyBoxes(row),team:[TEAM.org,TEAM.team].filter(Boolean).join(", "),shown:false}; }
+function dropCopy(){ copyOf=null; $("slip").innerHTML=""; }
+function renderCopy(){
+  var c=copyOf, field=function(p){ return '<div class="sf" data-k="'+p.k+'"><div class="sl">'+esc(p.label)+'</div><div class="sv" contenteditable="true" role="textbox" aria-multiline="true" aria-label="'+esc(p.label)+'" spellcheck="false">'+esc(p.text)+"</div></div>"; };
+  $("slip").innerHTML="<h3>Your copy. Please keep it.</h3><p>"+(c.team?esc(c.team)+"<br>":"")+esc(copyDate(c.t))+" · Patient "+c.n+'</p><div class="sf" data-k="name"><div class="sl">Name</div><div class="pen"></div></div>'+
+    c.parts.map(field).join("")+'<div class="sx">'+(c.boxes?"<p>"+esc(c.boxes)+"</p>":"")+"<p>Prototype, made-up case. Not a medical record.</p></div>";
+  document.querySelector("#pcopy .pc-scroll").scrollTop=0; c.shown=true;
+}
+function gateCopy(on){ $("pc-gate").hidden=!on; $("pcopy").classList.toggle("gated",on); }
+function openCopy(){
+  if(!copyOf||trying) return;
+  $("pc-msg").textContent=""; $("pcopy").hidden=false; if(!copyOf.shown) renderCopy();
+  /* the warning comes before the slip, never beside it: the patient, or whoever is with them, may be looking at or photographing the slip */
+  gateCopy(copyOf.warn); document.body.classList.add("copying"); behind(true); $("pc-close").focus();
+}
+function behind(on){ [].forEach.call($("pcopy").parentNode.children,function(x){ if(x!==$("pcopy")) x.inert=on; }); }
+function closeCopy(){ $("pcopy").hidden=true; document.body.classList.remove("copying"); behind(false); if($("open-copy")) $("open-copy").focus(); }
+$("pc-go").addEventListener("click",function(){ gateCopy(false); $("pc-close").focus(); });
+$("toast").addEventListener("click",function(e){ if(e.target.closest("#open-copy")) openCopy(); });
+$("pc-close").addEventListener("click",closeCopy);
+$("pc-print").addEventListener("click",function(){ try{ window.print(); }catch(e){ $("pc-msg").textContent="Printing is not available here. The patient can photograph this screen."; } });
+/* an emptied line goes back to being a line for a pen; pasted text loses its formatting */
+$("slip").addEventListener("input",function(e){ var v=e.target.closest(".sv"); if(v&&!v.textContent.trim()) v.textContent=""; });
+$("slip").addEventListener("paste",function(e){ if(!e.clipboardData) return; e.preventDefault(); document.execCommand("insertText",false,e.clipboardData.getData("text/plain")); });
+$("slip").addEventListener("drop",function(e){ e.preventDefault(); });
+window.addEventListener("hashchange",function(){ if(!$("pcopy").hidden) closeCopy(); });
 function effTheme(){ return document.documentElement.getAttribute("data-theme")||((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"); }
 function paintTheme(){ $("theme").textContent=effTheme()==="dark"?"Light":"Dark"; $("theme").setAttribute("aria-label","Switch to "+$("theme").textContent.toLowerCase()+" colours"); }
 (function(){ var th=load("mds.theme",null); if(th==="light"||th==="dark") document.documentElement.setAttribute("data-theme",th); paintTheme(); if(load("mds.keys","on")==="off") document.body.classList.add("nokeys"); })();
@@ -1249,7 +1358,7 @@ function twoStep(btn,label,fn){
     setTimeout(function(){armed[btn.id]=false;btn.textContent=label;},3000);
   });
 }
-twoStep($("clear-day"),"Clear the day",function(){save("mds.day",[]);renderReport();$("report-msg").textContent="Day cleared.";});
+twoStep($("clear-day"),"Clear the day",function(){save("mds.day",[]);dropCopy();undoSnap=null;$("toast").textContent="";renderReport();$("report-msg").textContent="Day cleared.";});
 
 /* ---------- agreement study ---------- */
 var INJ=EVENTS.filter(function(e){return e.g==="Trauma";});
