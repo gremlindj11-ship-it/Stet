@@ -78,12 +78,12 @@ S.PROCS.forEach(function(o){ eq(part(row({procs:[o.id]})).done.length>5,true,"wo
 S.OUTCOMES.forEach(function(o){ var dead=o.id===37||o.id===38; eq(S.copyAllowed(row({outcome:o.id})),!dead,"copy offered for outcome "+o.id); if(!dead) eq(part(row({outcome:o.id})).next.length>5,true,"wording for outcome "+o.id); });
 S.OTHER_KINDS.forEach(function(k){ eq(part(row({event:25,sub:k[0]})).event.length>5,k[0]!=="Something else","wording for "+k[0]); });
 eq(part(row({event:25})).event,"","Other with no kind is left for a pen");
-S.EXTRA_LABELS[1]="Dengue"; eq(part(row({event:102})).event,"Dengue.","an item the response named"); S.EXTRA_LABELS[1]="";
+S.EXTRA_LABELS[1]="SGBV"; eq([part(row({event:102})).event,S.copyBoxes(row({event:102}))],["","WHO form Ver 2019, box 32, 37, 44"],"an item the response named is left for a pen"); S.EXTRA_LABELS[1]="";
 /* protection never reaches the paper, by word or by number */
 S.PROT.forEach(function(o){ var r=row({prot:[o.id]}); eq([S.copyParts(r),S.copyBoxes(r)],[S.copyParts(row()),S.copyBoxes(row())],"protection "+o.id+" changes nothing on the slip"); eq(S.copyPrivate(r,""),"box","protection "+o.id+" keeps the note off"); });
 eq(S.copyPrivate(row(),"F 30 assaulted by husband, bruising, home"),"box","a note that reads as violence stays off even if no box was ticked");
 eq(S.copyPrivate(row(),"M 40 cut hand on glass, home"),"","an ordinary note can be added");
-["F 25 black eye, punched by partner","M 30 HIV pos, cough","F 19 took overdose of paracetamol","bruises, kicked by soldiers"].forEach(function(x){ eq(S.copyPrivate(row(),x)!=="",true,"private note: "+x); });
+["F 25 black eye, punched by partner","M 30 HIV pos, cough","F 19 took overdose of paracetamol","bruises, kicked by soldiers","scared of husband, bruises","does not feel safe at home","bruises, by stepfather","forced to have sex","took 30 tablets to end life","PEP given","unwanted pregnancy","TB on treatment"].forEach(function(x){ eq(S.copyPrivate(row(),x)!=="",true,"private note: "+x); });
 eq(S.EXAMPLES.concat(S.TRYOUT).filter(function(x){return S.copyPrivate(row(),x.text);}).map(function(x){return x.label||x.id;}),["Pregnant, stab wound"],"ordinary example notes are not blocked");
 eq(S.copyDate(row().t),"24 Dec 2026, 09:05","date on the slip");
 console.log((n-bad)+" of "+n+" checks pass"); process.exit(bad?1:0);

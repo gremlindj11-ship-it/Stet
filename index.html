@@ -261,7 +261,7 @@ button.copybtn{min-height:44px;padding:6px 14px;margin-left:10px;float:right;fon
 @media (max-height:700px) and (max-width:820px){button.copybtn{min-height:34px;padding:2px 12px;margin-block:-2px}}
 #pcopy{position:fixed;inset:0;background:var(--bg);z-index:6;display:flex;flex-direction:column}
 .pc-tip{margin:0;font-size:14px;line-height:1.35}
-.pc-tip b{color:var(--sugg)}
+#pc-gate p{margin:8px 0 14px;font-size:16px}#pcopy.gated #pc-print,#pcopy.gated .pc-tip,#pcopy.gated .pc-scroll,#pcopy.gated .pc-foot{display:none}
 .pc-scroll{flex:1;min-height:0;overflow-y:auto}
 .slip{width:72mm;max-width:100%;margin:0 auto;padding:4mm 3mm;background:#fff;color:#000;border:1px solid #999;font:500 15px/1.3 var(--body);overflow-wrap:break-word}
 .slip h3{font-size:18px;line-height:1.1;letter-spacing:0;color:#000;margin:0 0 4px}
@@ -278,7 +278,7 @@ button.copybtn{min-height:44px;padding:6px 14px;margin-left:10px;float:right;fon
 .pc-foot button{flex:0 0 auto}
 #pcopy .toast{min-height:0;margin:0;color:var(--ink)}#pcopy .toast:empty{display:none}
 @media print{
-  body.copying .wrap>*:not(#pcopy),body:not(.copying) #pcopy{display:none!important}
+  body.copying .wrap>*:not(#pcopy),body:not(.copying) #pcopy,#pc-gate{display:none!important}
   body.copying #pcopy,body.copying .sheet-in,body.copying .pc-scroll{position:static;display:block!important;overflow:visible;max-width:none;margin:0;padding:0;background:#fff}
   body.copying .sheet-head,body.copying .pc-tip,body.copying .pc-foot{display:none!important}
   body.copying .slip{margin:0;border:0;padding:0 1mm}
@@ -407,7 +407,8 @@ h1.logo svg{height:24px;width:auto;display:block}
 <div id="pcopy" hidden role="dialog" aria-modal="true" aria-labelledby="pc-title">
   <div class="sheet-in">
     <div class="sheet-head"><h2 id="pc-title">Patient copy</h2><button type="button" id="pc-close">Close</button><button type="button" id="pc-print" class="primary">Print</button></div>
-    <p class="pc-tip" id="pc-tip"></p>
+    <div id="pc-gate" hidden><p id="pc-why"></p><button type="button" class="primary" id="pc-go">Show the copy</button></div>
+    <p class="pc-tip" id="pc-tip">Someone else may read this. Check it with the patient. Tap any line to change it.</p>
     <div class="pc-scroll"><div class="slip" id="slip"></div></div>
     <div class="pc-foot"><button type="button" id="pc-note" aria-pressed="false">Add my note</button><span>No printer? Let the patient photograph the slip. Changes here are not saved.</span></div>
     <div class="toast" id="pc-msg" role="status"></div>
@@ -771,6 +772,7 @@ function tryText(T){
 }
 /* ---------- patient copy: a receipt-sized slip the patient takes away ----------
    Built only from confirmed boxes. A box nobody confirmed leaves a blank line for a pen: Stet never fills it in and never writes advice.
+   Items 19 to 22 are named by the response, and that name could be a sensitive one, so they are left for a pen too, and their number is not printed.
    Protection boxes never reach the paper or its box numbers, because someone else may read it. PLAIN is the whole wording, in one place so a clinician can check it. */
 var PLAIN={
  event:{4:"A serious injury to the head or spine.",5:"A serious injury to the chest or belly.",6:"A serious injury to an arm or leg.",7:"A moderate injury.",8:"A minor injury.",
@@ -779,7 +781,7 @@ var PLAIN={
   19:"A surgical emergency, not an injury.",20:"A medical emergency.",21:"A skin problem.",22:"A mental health problem.",23:"A problem with pregnancy or birth.",24:"Severe malnutrition."},
  kind:{"Hypertension":"High blood pressure.","Diabetes":"Diabetes.","Cardiovascular disease":"A heart or circulation problem.","Asthma or COPD":"Asthma or COPD.","Muscle or joint pain":"Muscle or joint pain.","Epilepsy":"Epilepsy.",
   "Stomach or gut":"A stomach or gut problem.","Eye or ear":"An eye or ear problem.","Pregnancy check":"A pregnancy check.","Urinary":"A urinary problem.","Headache":"Headache.","Medicines ran out":"Your medicines ran out."},
- procs:{26:"An operation (major procedure).",27:"A minor procedure.",28:"An amputation.",29:"A vaginal birth.",30:"A caesarean birth.",31:"Another pregnancy or women's health procedure."},
+ procs:{26:"An operation (major procedure).",27:"A minor procedure.",28:"An amputation.",29:"A vaginal birth.",30:"A caesarean birth.",31:"A pregnancy or birth procedure (other)."},
  outcome:{32:"You can leave. No return visit is planned.",33:"You can leave, but you need to be seen again.",34:"You are staying here for care.",35:"You are being sent to another place for care.",36:"You chose to leave before your care was finished.",39:"You need long-term rehabilitation."},
  where:{33:"When and where",35:"Where to go",39:"Where to go"}
 };
@@ -787,13 +789,13 @@ var PLAIN={
 function copyAllowed(r){ return r.outcome!==37&&r.outcome!==38; }
 /* What keeps the note off the slip: "box" for a protection box or a note the rules read as one, "words" for a note that may hold something
    a patient would not want another person to read. The list is short and will miss things, which is why the screen also says to check. */
-var PRIVATE_WORDS=/\b(?:attacked|attackers?|abus\w*|violen\w*|punch\w*|kicked|slapped|strangl\w*|domestic|safeguard\w*|traffick\w*|threat(?:s|ened)?|knife|shot by|tortur\w*|detain\w*|by (?:her |his |their )?(?:ex|husband|wife|partner|boyfriend|girlfriend|father|mother|uncle|brother|police|soldiers?)|hiv|aids|arvs?|syphilis|gonorrh\w*|std|sti|termination|abortion|miscarr\w*|suicid\w*|overdos\w*|self.?harm\w*)\b/i;
+var PRIVATE_WORDS=/\b(?:attacked|attackers?|abus\w*|violen\w*|punch\w*|kicked|slapped|strangl\w*|beatings?|beat (?:her|him|them|up)|domestic|safeguard\w*|traffick\w*|threat(?:s|ened)?|knife|shot by|tortur\w*|detain\w*|forced|molest\w*|incest|scared|afraid|(?:not|n't|un) ?(?:feel(?:ing)? )?safe|ex-?(?:husband|wife|partner)|husband|wife|partner|boyfriend|girlfriend|step(?:father|mother|dad|mum|brother)|by (?:her |his |their )?(?:father|mother|uncle|brother|police|soldiers?)|hiv|aids|arvs?|pep|tb|tuberculosis|syphilis|gonorrh\w*|chlamydia|std|sti|contracept\w*|unwanted|termination|abortion|miscarr\w*|suicid\w*|overdos\w*|self.?harm\w*|end(?:ing)? (?:her |his |their |my |own )*life|cut (?:her |his |their |both )?wrists?|schizo\w*|psychos\w*|psychotic|bipolar|alcohol\w*|drug use\w*)\b/i;
 function copyPrivate(r,note){ return (r.prot||[]).length||classify(note||"").prot.length?"box":PRIVATE_WORDS.test(note||"")?"words":""; }
 function copyParts(r){
-  var ev=r.event===null||r.event===undefined?"":r.event===OTHER_ID?(PLAIN.kind[r.sub]||""):r.event>100?(itemName(r.event)?itemName(r.event)+".":""):PLAIN.event[r.event]||"";
+  var ev=r.event===null||r.event===undefined?"":r.event===OTHER_ID?(PLAIN.kind[r.sub]||""):PLAIN.event[r.event]||"";
   var next=PLAIN.outcome[r.outcome]||"", L=[
     {k:"event",label:"What happened",text:ev},
-    {k:"done",label:"What was done",text:(r.procs||[]).map(function(id){return PLAIN.procs[id]||"";}).filter(Boolean).join(" ")},
+    {k:"done",label:"What was done",text:(r.procs||[]).map(function(id){return id===31&&profileId==="draft2016"?"":PLAIN.procs[id]||"";}).filter(Boolean).join(" ")},
     {k:"meds",label:"Medicines given",text:""},
     {k:"next",label:"What happens next",text:next}];
   if(!next||PLAIN.where[r.outcome]) L.push({k:"where",label:PLAIN.where[r.outcome]||"When and where",text:""});
@@ -802,7 +804,7 @@ function copyParts(r){
 }
 /* so the next team can put the visit back on the form from the paper alone */
 function copyBoxes(r){
-  var ns=[r.event].concat(r.procs||[],[r.outcome,r.relation]).filter(function(v){return v!==null&&v!==undefined;}).map(no).sort(function(a,b){return a-b;});
+  var ns=[r.event].concat(r.procs||[],[r.outcome,r.relation]).filter(function(v){return v!==null&&v!==undefined&&v<100;}).map(no).sort(function(a,b){return a-b;});
   return ns.length?PROFILES[profileId].slip+", box "+ns.join(", "):"";
 }
 function copyDate(t){ var d=new Date(t), z=function(n){return (n<10?"0":"")+n;}; return d.getDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]+" "+d.getFullYear()+", "+z(d.getHours())+":"+z(d.getMinutes()); }
@@ -1143,8 +1145,8 @@ $("save-rec").addEventListener("click",function(){
   var day=load("mds.day",[]); day.push(row); save("mds.day",day);
   undoSnap={t:row.t,note:$("note").value,rec:JSON.stringify(rec)};
   resetCapture();
-  $("toast").innerHTML=(copyAllowed(row)?'<button type="button" class="copybtn" id="open-copy">Patient copy</button>':"")+"Saved "+n+" of 5 fields. Patient "+day.length+'. <button type="button" class="lnk" id="undo">Undo</button>';
-  copyOf={row:row,n:day.length,note:undoSnap.note,shown:false};
+  $("toast").innerHTML=(copyAllowed(row)?'<button type="button" class="copybtn" id="open-copy">Patient '+day.length+' copy</button>':"")+"Saved "+n+" of 5 fields. Patient "+day.length+'. <button type="button" class="lnk" id="undo">Undo</button>';
+  copyOf=copyAllowed(row)?makeCopy(row,day.length,undoSnap.note):null;
 });
 var undoSnap=null;
 $("toast").addEventListener("click",function(e){
@@ -1154,36 +1156,43 @@ $("toast").addEventListener("click",function(e){
   if(!last||last.t!==undoSnap.t){ $("toast").textContent="Could not undo: the list changed."; undoSnap=null; return; }
   day.pop(); save("mds.day",day);
   $("note").value=undoSnap.note; runRules(); rec=JSON.parse(undoSnap.rec); renderFields(); undoSnap=null;
-  $("toast").textContent="Save undone. The patient is back on screen.";
+  dropCopy(); $("toast").textContent="Save undone. The patient is back on screen.";
 });
 /* ---------- patient copy ----------
    Offered in the line that appears after a save, so a patient who doesn't need one costs no tap. Nothing on it is stored. */
 var copyOf=null;
+/* everything the slip says is fixed at the save, so a later change of form version, item names or team cannot rewrite it */
+function makeCopy(row,n,note){ return {n:n,t:row.t,note:note.trim(),priv:copyPrivate(row,note),parts:copyParts(row),boxes:copyBoxes(row),team:[TEAM.org,TEAM.team].filter(Boolean).join(", "),shown:false}; }
+function dropCopy(){ copyOf=null; $("slip").innerHTML=""; }
 function renderCopy(){
-  var r=copyOf.row, priv=copyPrivate(r,copyOf.note), who=[TEAM.org,TEAM.team].filter(Boolean).join(", "), boxes=copyBoxes(r);
-  var field=function(p){ return '<div class="sf" data-k="'+p.k+'"><div class="sl">'+esc(p.label)+'</div><div class="sv" contenteditable="true" role="textbox" aria-multiline="true" aria-label="'+esc(p.label)+'" spellcheck="false">'+esc(p.text)+"</div></div>"; };
-  $("slip").innerHTML="<h3>Your copy. Please keep it.</h3><p>"+(who?esc(who)+"<br>":"")+esc(copyDate(r.t))+" · Patient "+copyOf.n+'</p><div class="sf" data-k="name"><div class="sl">Name</div><div class="pen"></div></div>'+
-    copyParts(r).map(field).join("")+'<div class="sf" data-k="note" hidden><div class="sl">Note for the next clinician</div><div class="sv" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note for the next clinician" spellcheck="false"></div></div>'+
-    '<div class="sx">'+(boxes?"<p>"+esc(boxes)+"</p>":"")+"<p>Prototype, made-up case. Not a medical record.</p></div>";
-  $("pc-tip").innerHTML=priv==="box"?"<b>Protection concern: left off this copy, and so is your note.</b> Someone else may read it. Ask the patient if it is safe to carry.":priv?"<b>Your note may hold something private, so it stays off this copy.</b> Someone else may read it. Check it with the patient.":"Someone else may read this. Check it with the patient. Tap any line to change it.";
-  $("pc-note").hidden=!!priv||!copyOf.note.trim(); $("pc-note").setAttribute("aria-pressed","false"); $("pc-note").textContent="Add my note";
-  document.querySelector("#pcopy .pc-scroll").scrollTop=0; copyOf.shown=true;
+  var c=copyOf, field=function(p){ return '<div class="sf" data-k="'+p.k+'"'+(p.k==="note"?" hidden":"")+'><div class="sl">'+esc(p.label)+'</div><div class="sv" contenteditable="true" role="textbox" aria-multiline="true" aria-label="'+esc(p.label)+'" spellcheck="false">'+esc(p.text)+"</div></div>"; };
+  $("slip").innerHTML="<h3>Your copy. Please keep it.</h3><p>"+(c.team?esc(c.team)+"<br>":"")+esc(copyDate(c.t))+" · Patient "+c.n+'</p><div class="sf" data-k="name"><div class="sl">Name</div><div class="pen"></div></div>'+
+    c.parts.concat([{k:"note",label:"Note for the next clinician",text:""}]).map(field).join("")+'<div class="sx">'+(c.boxes?"<p>"+esc(c.boxes)+"</p>":"")+"<p>Prototype, made-up case. Not a medical record.</p></div>";
+  $("pc-note").hidden=!!c.priv||!c.note; $("pc-note").setAttribute("aria-pressed","false"); $("pc-note").textContent="Add my note";
+  document.querySelector("#pcopy .pc-scroll").scrollTop=0; c.shown=true;
 }
+function gateCopy(on){ $("pc-gate").hidden=!on; $("pcopy").classList.toggle("gated",on); }
 function openCopy(){
   if(!copyOf||trying) return;
-  $("pc-msg").textContent=""; $("pcopy").hidden=false; if(!copyOf.shown) renderCopy(); document.body.classList.add("copying"); $("pc-close").focus();
+  $("pc-msg").textContent=""; $("pcopy").hidden=false; if(!copyOf.shown) renderCopy();
+  /* the warning comes before the slip, never beside it: the patient, or whoever is with them, may be looking at or photographing the slip */
+  $("pc-why").textContent=copyOf.priv==="box"?"For you, before you turn the phone round: this patient has a protection concern. It is not on the copy, and neither is your note. Someone else may read the paper. Ask the patient if it is safe to carry.":"For you, before you turn the phone round: your note may hold something private, so it is not on the copy. Someone else may read the paper. Ask the patient if it is safe to carry.";
+  gateCopy(!!copyOf.priv); document.body.classList.add("copying"); behind(true); $("pc-close").focus();
 }
-function closeCopy(){ $("pcopy").hidden=true; document.body.classList.remove("copying"); if($("open-copy")) $("open-copy").focus(); }
+function behind(on){ [].forEach.call($("pcopy").parentNode.children,function(x){ if(x!==$("pcopy")) x.inert=on; }); }
+function closeCopy(){ $("pcopy").hidden=true; document.body.classList.remove("copying"); behind(false); if($("open-copy")) $("open-copy").focus(); }
+$("pc-go").addEventListener("click",function(){ gateCopy(false); $("pc-close").focus(); });
 $("toast").addEventListener("click",function(e){ if(e.target.closest("#open-copy")) openCopy(); });
 $("pc-close").addEventListener("click",closeCopy);
 $("pc-print").addEventListener("click",function(){ try{ window.print(); }catch(e){ $("pc-msg").textContent="Printing is not available here. The patient can photograph this screen."; } });
 $("pc-note").addEventListener("click",function(){
-  var f=document.querySelector('#slip .sf[data-k="note"]'), on=f.hidden; f.hidden=!on; f.querySelector(".sv").textContent=on?copyOf.note.trim():"";
+  var f=document.querySelector('#slip .sf[data-k="note"]'), on=f.hidden; f.hidden=!on; f.querySelector(".sv").textContent=on?copyOf.note:"";
   this.setAttribute("aria-pressed",String(on)); this.textContent=on?"Take my note off":"Add my note"; if(on) f.scrollIntoView({block:"nearest"});
 });
 /* an emptied line goes back to being a line for a pen; pasted text loses its formatting */
 $("slip").addEventListener("input",function(e){ var v=e.target.closest(".sv"); if(v&&!v.textContent.trim()) v.textContent=""; });
 $("slip").addEventListener("paste",function(e){ if(!e.clipboardData) return; e.preventDefault(); document.execCommand("insertText",false,e.clipboardData.getData("text/plain")); });
+$("slip").addEventListener("drop",function(e){ e.preventDefault(); });
 window.addEventListener("hashchange",function(){ if(!$("pcopy").hidden) closeCopy(); });
 function effTheme(){ return document.documentElement.getAttribute("data-theme")||((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"); }
 function paintTheme(){ $("theme").textContent=effTheme()==="dark"?"Light":"Dark"; $("theme").setAttribute("aria-label","Switch to "+$("theme").textContent.toLowerCase()+" colours"); }
@@ -1344,7 +1353,7 @@ function twoStep(btn,label,fn){
     setTimeout(function(){armed[btn.id]=false;btn.textContent=label;},3000);
   });
 }
-twoStep($("clear-day"),"Clear the day",function(){save("mds.day",[]);renderReport();$("report-msg").textContent="Day cleared.";});
+twoStep($("clear-day"),"Clear the day",function(){save("mds.day",[]);dropCopy();undoSnap=null;$("toast").textContent="";renderReport();$("report-msg").textContent="Day cleared.";});
 
 /* ---------- agreement study ---------- */
 var INJ=EVENTS.filter(function(e){return e.g==="Trauma";});
