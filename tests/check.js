@@ -65,7 +65,7 @@ function eq(got,want,what){ n++; if(JSON.stringify(got)!==JSON.stringify(want)){
  ["G2P1 34/40, headache",{sex:3}],
  ["3/12 boy, bronchiolitis",{sex:1,age:"<1"}],
  ["cellulitis, no systemic upset",{event:21}],
- ["hay fever",{event:null}],
+ ["hay fever",{event:25}],
  ["M 6 febrile",{event:18}],
  ["4 days fever",{event:18}],
  ["M 40 cough, stays in the camp",{outcome:null}],
@@ -133,6 +133,26 @@ var a=[{n:1,ms:20000,asked:null,neither:false,sugg:{sex:1,age:"5-17",event:8,out
 eq(S.tryCount(a),{kept:3,changed:1,removed:1,picked:2,blank:3},"counts");
 var t=S.tryText({answers:a,fb:{paper:"slower"}});
 eq(["2 of 10 notes done in 1 min 1 s","changed: event 8 Minor injury -> 7 Moderate injury; outcome 37 Follow-up -> blank","Answer: neither fits.","Compared with paper: slower","also 32 Minor proc."].map(function(x){return t.indexOf(x)>=0;}),[true,true,true,true,true],"result text");
+/* the diagnosis list: what is typed, the box, and the kind of Other. A bare name, an abbreviation in any case, then the traps */
+[
+ ["pe",20],["45M PE",20],["SOB, pleuritic chest pain, ?PE",20],["pulmonary embolus",20],["mi",20],["dka",20],["aki",20],["TIA, resolved in 1h",20],["heat stroke",20],["fast AF 150",20],["hyperkalemia",20],["GI bleed, Hb 70",20],["spontaneous pneumothorax, chest drain in",20],["K 7.1, ESRD",20],
+ ["cholecystitis",19],["SBO",19],["acute pancreatitis",19],["necrotizing fasciitis",19],["perianal abscess, I&D under ketamine",19],["leaking AAA",19],
+ ["CAP",9],["cap",9],["flu",9],["covid",9],["quinsy, trismus",9],["cholera",10],["?shigella",11],["hep A",12],["GBS",16],["lassa",17],["PUO 3 weeks",18],
+ ["cellulitus leg",21],["trench foot",21],["shingles",25,"Other infection"],["PTSD",22],["schizophrenia, off meds",22],["ectopic",23],["low lying placenta",23],["kwashiorkor",24],
+ ["malaria",25,"Malaria"],["sepsis",25,"Other infection"],["TB",25,"Other infection"],["german measles",25,"Other infection"],["lung ca",25,"Cancer"],["dvt",25,"Cardiovascular disease"],["AF",25,"Cardiovascular disease"],["CKD",25,"Kidney disease"],
+ ["45F ms",25,"Nerve or brain"],["Bell's palsy, facial droop",25,"Nerve or brain"],["hypothyroid",25,"Thyroid or hormone"],["anemia",25,"Blood disorder"],["toothache",25,"Dental or mouth"],["nosebleed",25,"Nose or throat"],["PID",25,"Gynaecology"],["gonorrhoea",25,"Sexual health"],
+ ["perforated eardrum",25,"Eye or ear"],["renal colic",25,"Urinary"],["gout",25,"Muscle or joint pain"],["GORD",25,"Stomach or gut"],["subdural",4],["NOF",6],
+ ["no PE",null],["PE excluded on CTPA, cough",9],["PE unlikely",null],["PMH: PE 2019. Cough 3/7",9],["prev PE, rash",21],["PE teacher, sprained ankle",8],["PE: chest clear, fever",18],["MI 5 years ago, now rash",21],["mum had PE, pt has cough",9],["brought by mum with fever and cough",9],
+ ["mum has T2DM and htn, reassured",null],["no asthma, epilepsy or TB. cough",9],["Ms Jones, cough",9],["malaria RDT neg, fever",18],["flu jab given, well",null],["covid neg, cough",9],["hepatitis B vaccine",null],["contact of measles case, well",null],["cancer screening",null],["cap refill 2s",null],["all better now",null],["fit and well",null],["preg neg, DVT",25,"Cardiovascular disease"],
+ ["amlodipine 5mg OD, HTN review",25,"Hypertension"],["doxy 100 OD, cellulitis",21],["paracetamol OD",20],["od",20],["depression, on sertraline, sore throat",9],["gout, sore throat",9],["on warfarin for DVT, cough",9],["psoriasis on MTX, chest infection",9],["bg depression, sore throat",9],
+ ["sats 97% RA",null],["sats 97 on RA, cough",9],["RA flare",25,"Muscle or joint pain"],["PE normal, cough",9],["o/e PE NAD",null],["steristrips to brow, depression on citalopram",8],["reduced under sedation, schizophrenia",7],["nerve block for finger, gout",7],["hit head, depression",null],["blunt trauma flank, renal injury",null],
+ ["allergic to penicillin, sore throat",9],["neg malaria, fever",18],["malaria film negative, fever",18],["malaria? RDT neg. fever",18],["safety netted re sepsis, cough",9],["back pain, no red flags for CES",25,"Muscle or joint pain"],["TB contact, well",null],["polio drops given",null],["pmh nil, cough",9],["pmh HTN, cough",9],["father and son both have scabies",21],
+ ["CVA tenderness, dysuria",25,"Urinary"],["CAP refill 2s, well",null],["std dose of amox given, sore throat",9],["std",25,"Sexual health"],["boot fits poorly",null],["if fits return. fever",18],["BP 120/80 mm HG",null],["febrile and anorexic",18],["non-blanching purpura, fever",18],["mastitis, fever",25,"Gynaecology"],["pyelonephritis, fever",25,"Urinary"],["tooth abscess, fever",25,"Dental or mouth"],
+ ["old CVA, scabies",21],["ruled out for MI, reflux",25,"Stomach or gut"],["advised re sepsis signs, viral urti",9],["return if fits or rash, fever",18],["vaccinated vs cholera, well",null],["measles jab",null],["had polio as child, UTI",25,"Urinary"],["?malaria - rdt negative, temp 39",null],["IBS, now fever",18],["known gout, fever",18],["schizophrenia, stable, UTI",25,"Urinary"],["hit by car, gout",null],["depressed GCS",null],["hep c+, cough",9],["mets call for low bp",null],
+ ["CKD, cough 3/7",9],["T2DM, foot ulcer",21]
+].forEach(function(c){ var r=S.classify(c[0]); eq([r.event,r.event===25&&c[2]?r.sub:null],[c[1],c[2]||null],"diagnosis \""+c[0]+"\""); });
+S.DX_LIST.forEach(function(l){ eq(l[1]===25?S.OTHER_KINDS.some(function(k){return k[0]===l[2];}):l[2]==="",true,"kind on the diagnosis list: "+l[1]+" "+l[2]); });
+(function(){ var t0=Date.now(); ["no a, ","hx of PE, ","mum has ","ca of ","x-"].forEach(function(u){ S.classify(new Array(700).join(u).slice(0,2000)); }); eq(Date.now()-t0<1500,true,"a long note stays quick"); })();
 /* patient copy */
 var row=function(o){ var r={sex:2,age:"18-64",event:8,outcome:33,relation:40,procs:[27],prot:[],sub:null,t:new Date(2026,11,24,9,5).getTime()}; Object.keys(o||{}).forEach(function(k){r[k]=o[k];}); return r; };
 var part=function(r){ var o={}; S.copyParts(r).forEach(function(p){o[p.k]=p.text;}); return o; }, blanks={sex:null,age:null,event:null,outcome:null,relation:null,procs:[]};
@@ -144,7 +164,7 @@ eq(S.copyBoxes(row()),"WHO form Ver 2019, box 8, 32, 37, 44","copy box numbers")
 S.EVENTS.forEach(function(o){ if(o.id!==25) eq(part(row({event:o.id})).event.length>5,true,"wording for event "+o.id); });
 S.PROCS.forEach(function(o){ eq(part(row({procs:[o.id]})).done.length>5,true,"wording for procedure "+o.id); });
 S.OUTCOMES.forEach(function(o){ var dead=o.id===37||o.id===38; eq(S.copyAllowed(row({outcome:o.id})),!dead,"copy offered for outcome "+o.id); if(!dead) eq(part(row({outcome:o.id})).next.length>5,true,"wording for outcome "+o.id); });
-S.OTHER_KINDS.forEach(function(k){ eq(part(row({event:25,sub:k[0]})).event.length>5,k[0]!=="Something else","wording for "+k[0]); });
+S.OTHER_KINDS.forEach(function(k){ eq(part(row({event:25,sub:k[0]})).event.length>5,["Something else","Cancer","Sexual health"].indexOf(k[0])<0,"wording for "+k[0]); });
 eq(part(row({event:25})).event,"","Other with no kind is left for a pen");
 S.EXTRA_LABELS[1]="SGBV"; eq([part(row({event:102})).event,S.copyBoxes(row({event:102}))],["","WHO form Ver 2019, box 32, 37, 44"],"an item the response named is left for a pen"); S.EXTRA_LABELS[1]="";
 /* protection never reaches the paper, by word or by number */
