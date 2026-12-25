@@ -528,7 +528,8 @@ var OTHER_ID=25;
 var OTHER_KINDS=[["Hypertension",/hypertens\w*|(?:high|raised) (?:blood pressure|bp)\b|\bhtn\b|\bbp (?:tablets|tabs|meds|pills)|amlodipine|ramipril/i],["Diabetes",/diabet\w*|\bt[12]dm\b|insulin|metformin|high (?:blood )?sugar/i],["Cardiovascular disease",/angina|heart failure|\bihd\b|palpitation\w*/i],
   ["Asthma or COPD",/\bcopd\b|chronic bronchitis|inhaler|stable asthma/i],["Muscle or joint pain",/(?:back|joint|knee|neck|shoulder|hip) (?:pain|ache)|backache|\blbp\b|\boa\b|\w*arthritis|musculoskeletal|\bmsk\b/i],["Epilepsy",/epilep\w*/i],
   ["Stomach or gut",/gastritis|dyspepsia|heartburn|reflux|constipat\w*|epigastric/i],["Eye or ear",/conjunctivitis|(?:red|sticky|sore|gritty|dry) (?:gritty |sore )?eyes?|ear ?wax|ear ?(?:ache|pain)|otitis/i],["Pregnancy check",/antenatal|\banc\b|baby moving|pregnancy check/i],
-  ["Urinary",/\buti\b|dysuria|urinary|burn\w* (?:when|on) (?:pass|urin|pee)\w*/i],["Headache",/headache|migraine/i],["Medicines ran out",/refill|(?:ran|run|running) out of(?! breath)|repeat (?:script|prescription)|lost (?:his |her |their |all )?(?:tablets|medic\w*|meds)/i],["Something else",null]];
+  ["Urinary",/\buti\b|dysuria|urinary|burn\w* (?:when|on) (?:pass|urin|pee)\w*/i],["Headache",/headache|migraine/i],["Medicines ran out",/(?:meds?|tablets?|script|prescription|inhaler|insulin|for|needs?|wants?) refill|refill (?:of|for)|^refill|(?:ran|run|running) out of(?! breath)|repeat (?:script|prescription)|lost (?:his |her |their |all )?(?:tablets|medic\w*|meds)/i],["Malaria",null],["Other infection",null],["Cancer",null],["Lung disease",null],["Kidney disease",null],["Nerve or brain",null],["Thyroid or hormone",null],["Blood disorder",null],
+  ["Dental or mouth",null],["Nose or throat",null],["Gynaecology",null],["Sexual health",null],["Allergy",null],["Child health",null],["Something else",null]];
 /* offline recommendation helpers */
 function outcomePrior(ev){ if(ev===4||ev===5||ev===6) return [35,34]; if(ev===19||ev===20) return [34,35]; if(ev===7) return [33,32]; return [32,33]; }
 var PROFILES={
@@ -620,22 +621,143 @@ var FLAG_SEV="<b>Injury, severity unclear.</b> Sedation or a block: moderate. Fi
 var FLAG_BOTH="<b>Mixed signals.</b> The note has both moderate and minor cues. Check which injury you are counting.";
 var FLAG_POLY="<b>More than one major region.</b> Pick the one that drives care.";
 
+/* ---------- the diagnosis list ----------
+   What clinicians write, and the box it goes in. Each line: tier, event id, kind of "Other" (or ""), then the terms.
+   Tier -1 is a name that contains a word read as something else (German measles, heat stroke), so it is read first. Tier 2 is major trauma. Tier 0 is an emergency or an infection and beats a symptom such as cough. Tier 0.5 beats a rash or fever but not a cough. Tier 1 is often a background condition, so any symptom beats it. Tier 1.5 comes after everything else.
+   In a term, a space also matches a hyphen, British spellings match American ones, plurals are added, and * means any ending.
+   ~ marks letters that are also ordinary words (MS, CAP): they count in capitals, or when they are all that was typed.
+   Condition names and abbreviations started from the topic list in Mess (Sofia Vidal) and were widened for disasters.
+   WHO calls box 24 non-infectious, so sepsis and malaria go to "Other". Which box fits is a reading of the form; no clinician has checked this list. */
+var DX_LIST=[
+ [-1,9,"","quinsy|peritonsillar abscess|pulmonary abscess"],
+ [-1,17,"","ebola|marburg virus|lassa|crimean congo|~CCHF|~VHF"],
+ [-1,20,"","heat ?-?stroke|spontaneous pneumothorax|spont pneumothorax|spont ptx|neuroleptic malignant|antipsychotic malignant"],
+ [-1,25,"Nerve or brain","bell'?s? palsy|(?:post|old) ?-?polio"],
+ [-1,25,"Other infection","german measles|intracranial abscess|rheumatic fever"],
+ [-1,25,"Eye or ear","tympanic (?:membrane )?perf*|ear ?drum perf*|perf(?:orated|ed)? (?:ear ?drum|tm|tympanic)"],
+ [-1,25,"Stomach or gut","non ?-?alcoholic (?:fatty|steato*)|portal hypertension|gastro ?-?o?esophageal|inflammatory bowel*"],
+ [-1,25,"Lung disease","pulmonary (?:arterial )?hypertension"],
+ [-1,25,"Muscle or joint pain","henoch*"],
+ [-1,25,"Blood disorder","(?:immune|idiopathic) thrombocytop*"],
+ [2,4,"","extradural|epidural ha?ematoma|subdural|~SDH|~EDH|traumatic (?:SAH|subarachnoid)|traumatic brain injury|~TBI|diffuse axonal injury|spinal cord injury|~SCI(?!-? ?fi\\b)|cord transection|spinal shock|burst fracture|c-?spine (?:fracture|#)|cervical spine (?:fracture|#)|base of skull (?:fracture|#)"],
+ [2,5,"","liver lac|splenic lac|traumatic tamponade|splenic (?:rupture|laceration|injury)|ruptured spleen|liver laceration|traumatic aortic|abdominal trauma|chest trauma|pulmonary contusion|lung contusion"],
+ [0,9,"","~CAP(?! refill)|pnuemonia|pnemonia|neumonia|tonsilitis|sinus infection|chest cold|tracheobronchitis|pleural infection|pneumonia*|bronchopneumonia|pneumonitis|~HAP|~PNA|~VAP|~PJP|chest inf*|(?:infective|inf) exac*|~IECOPD|bronchitis|tracheitis|bronchiolitis|~RSV|laryngitis|laryngotracheobronchitis|pharyngitis|strep throat|tonsil*|quinsy|peritonsillar abscess|sinusitis|rhinosinusitis|rhinitis|common cold|head cold|viral wheeze|viral induced wheeze|influenza*|flu|h1n1|h5n1|covid*|coronavirus|sars-cov-2|pertussis|whooping cough|empyema|parapneumonic|lung abscess|epiglottitis|supraglottitis|~ILI|flu like illness|respiratory tract infection|~RTI"],
+ [0,10,"","cholera|vibrio|rotavirus|norovirus|giardia*|gastro(?![\\s-]*o?es)|food poisoning|traveller's diarrh*|cryptosporid*"],
+ [0,11,"","shigell*|bacillary dysentery|amoebic dysentery|amoebiasis|campylobacter"],
+ [0,12,"","hep(?:atitis)? ?[ae]|acute hepatitis|viral hepatitis|obstructive jaundice|neonatal jaundice|kernicterus|hyperbilirubin*"],
+ [0,14,"","meningococc*|meningism|meningoenceph*"],
+ [0,16,"","polio*|guillain barr[eé]|~GBS|acute flaccid|~AFP|botulism|transverse myelitis"],
+ [0,17,"","ebola|marburg virus|lassa|~CCHF|crimean congo|yellow fever|~VHF|severe dengue|dengue ha?emorrhagic|hantavirus|rift valley"],
+ [0,18,"","~PUO|~FUO"],
+ [0,19,"","burst appendix|intestinal isch*|arterial (?:embol*|thromb*)|appendicits|apendicitis|mesenteric infarct*|gi perforation|strangulated bowel|torted|slipped capital femoral|empyema of gallbladder|acute scrotum|intestinal perf*|cholecystitis|cholangitis|biliary colic|pancreatitis|bowel obstruct*|intestinal obstruct*|~SBO|~LBO|obstructed bowel|ileus|volvulus|intussusception|pyloric stenosis|mesenteric isch*|isch?a?emic bowel|bowel isch*|ischa?emic gut|toxic megacolon|~NEC|necroti[sz]ing enterocolitis|testicular torsion|~SUFE|~SCFE|slipped upper femoral|septic arthritis|septic joint|nec(?:roti[sz]ing)? fasc*|fournier*|gas gangrene|gangrene|wet gangrene|ruptured (?:aaa|triple a|abdominal aortic aneurysm)|leaking aaa|rupt(?:ured)? aaa|acute limb isch*|limb isch*|ischa?emic (?:limb|leg|arm|foot)|critical limb|cauda equina|~CES|~MSCC|spinal cord compression|cord compression|appendix abscess|appendix mass|perianal abscess|ischiorectal abscess|anorectal abscess|diverticulitis|boerhaave|oesophageal rupture|perf(?:ed)? (?:du|gu|viscus|bowel|appendix|ulcer)|ruptured appendix|paraphimosis|fb oesophagus|psoas abscess|liver abscess|hepatic abscess|acute abdo"],
+ [0,20,"","(?:with|child) fits|fits x ?\\d+|cardiac tamponade|tamponade|(?:3rd|third) degree (?:av |heart )?block|~OD(?! eye)|cva(?! tender)|~FITS|(?:having|multiple|recurrent) fits|kidney injury|aaa,? (?:leak*|rupt*)|~VOC|~K\\+? ?(?:6\\.[5-9]|[7-9]\\.\\d)|multi ?-?organ dysfunction|~MODS|tachyarrhythmia|~TACO|~TRALI|~DTS|high calcium|low potassium|serotoni?n(?:ergic)? toxicity|severe dehydration|~CVT|cerebral vein thromb*|takotsubo|myoglobinuria|paracetamol (?:overdose|od)|refeeding|carboxyha?emoglobin|autonomic dysreflexia|disseminated intravascular|anticholinergic|~NMS|sinus thrombosis|carotid dissection|carotid artery dissection|superior vena cava (?:obstruction|syndrome)|retinal artery occlusion|burst aneurysm|collapse with arrest|bradycardic arrest|cyanide|pesticide|altitude sickness|decompression sickness|the bends|heat ?-?stroke|sunstroke|cold exposure|pulmonary embol*|~PEs|pe(?!:| (?:teacher|lesson|class|kit|tube|normal|nad|unremarkable|clear|shows|findings|exam|reveal|lungs|chest|abdo))|saddle embolus|myocardial infarct*|mi|~AMI|stemi|nstemi|nste-?acs|acs|acute coronary syndrome|unstable angina|troponin positive|cardiac arrest|vf arrest|pea arrest|asystole|v ?fib|~VF|ventricular (?:fibrillation|tachycardia)|~VT|svt|supraventricular tachycardia|torsades|complete heart block|~CHB|third degree heart block|mobitz|fast af|af (?:with )?rvr|~AF (?:w|with) (?:fast|rvr)|aortic dissection|dissecting aorta|acute pulmonary oedema|flash pulmonary oedema|pulmonary oedema|~APO|acute lvf|decompensated (?:hf|heart failure|ccf)|decomp hf|acute heart failure|cardiogenic shock|hypovola?emic shock|ha?emorrhagic shock|hypovola?emi*|neurogenic shock|tia|transient isch* attack|mini stroke|intracranial (?:bleed|ha?emorrhage)|intracerebral|~ICH|subarachnoid|~SAH|status epilepticus|status asthmaticus|acute asthma|asthma attack|asthma exacerb*|aecopd|copd exac*|exac(?:erbation)?(?: of)? copd|acute exac* copd|respiratory failure|resp failure|~T1RF|~T2RF|respiratory arrest|~ARDS|acute respiratory distress|spontaneous pneumothorax|~PTX|ketoacidosis|~DKA|~HHS|~HONK|hyperosmolar|hypoglyca?em*|addisonian crisis|adrenal crisis|thyroid storm|thyrotoxic crisis|myxoedema coma|hyperkala?em*|high potassium|hypokala?em*|hyponatra?em*|hypernatra?em*|low sodium|hypercalca?em*|hypocalca?em*|aki|acute kidney injury|acute renal failure|~ARF|rhabdo*|tumou?r lysis|upper gi bleed*|lower gi bleed*|gi bleed*|gi ha?emorrhage|~UGIB|~LGIB|~GIB|ha?ematemesis|coffee ground vomit*|mela?ena|variceal bleed*|bleeding varices|hepatic encephalopathy|acute liver failure|fulminant hep*|anaphyla*|angio-?oedema|o/d|took overdose|intoxicat*|organophosph*|~CO poisoning|co poisoning|smoke inhalation|drown*|near drowning|submersion|heat ?stroke|heat exhaustion|hyperthermia|hypotherm*|frost ?bite|electrocut*|electric shock|lightning strike|envenom*|scorpion|spider bite|jellyfish|delirium tremens|~DTs|~DT|alcohol withdrawal|etoh withdrawal|opi(?:oid|ate) withdrawal|wernicke*|neuroleptic malignant|serotonin syndrome|acute angle closure|acute glaucoma|~AACG|~CRAO|central retinal artery|giant cell arteritis|~GCA|temporal arteritis|sickle(?: cell)? crisis|vaso ?-?occlusive|acute chest syndrome|~DIC|~TTP|~HUS|ha?emolytic ura?emic|transfusion reaction|svco|svc obstruction|raised icp|raised intracranial pressure|malignant hypertension|hypertensive (?:crisis|emergency|encephalopathy)|cerebral venous|~CVST|pituitary apoplexy|febrile (?:convulsion|seizure|fit)|fitting|tonic clonic|~GTCS|having (?:a )?fit|seizing|multi ?-?organ failure|acute urticaria with|stevens johnson|~SJS|toxic epidermal"],
+ [0.5,21,"","~SSTI|celul+itis|cellulitus|exzema|ecezma|excema|hyperkeratosis|school sores|epidermal cyst|decubitus|keloid|skin tag|h[a]?emangioma|strawberry (?:mark|naevus)|lichen sclerosus|~BXO|abscess*|furuncle|carbuncle|erysipelas|tinea|athlete's foot|jock itch|urticaria|hives|nettle rash|chilblain|trench foot|immersion foot|pressure (?:sore|ulcer|injury)|bed ?sore|leg ulcer*|foot ulcer*|venous ulcer|arterial ulcer|tropical ulcer|buruli|skin ulcer|skin infection|infected (?:insect )?bites?|insect bites?|mosquito bites?|bed ?bugs?|bee sting|wasp sting|flea bites?|sunburn|head lice|lice|nits|jiggers|tungiasis|larva migrans|cutaneous leish*|warts?|verruca*|mollusc*|rosacea|seborrh*|lichen planus|erythema (?:nodosum|multiforme)|vitiligo|folliculitis|hidradenitis|paronychia|ingrow(?:n|ing) (?:toe)?nail|nappy rash|diaper rash|intertrigo|prickly heat|miliaria|onychomycosis|kerion|pemphig*|sebaceous cyst|epidermoid cyst|lipoma|actinic|solar keratos*|dermatoses|drug eruption|infected eczema|whitlow|pilonidal*"],
+ [0.5,22,"","alcohol detox|cptsd|baby blues|combat stress|erotomania|psychotic episode|mania|manic|hypomani*|delusion*|postnatal depression|postpartum psychosis|puerperal psychosis|ptsd|post traumatic stress|post-?traumatic stress|acute stress|adjustment (?:disorder|reaction)|bereavement|grief reaction|self ?-?harm*|~DSH|parasuicide|catatoni*|conversion disorder|auditory hallucinations?|hallucinat*"],
+ [0,23,"","prolapsed cord|septic miscarriage|~TTTS|~HDFN|intra ?-?amniotic infection|intrauterine infection|ruptured membranes|morning sickness|vomiting in pregnancy|eclamptic|cord presentation|low lying placenta|abruptio|cholestasis of pregnancy|amnionitis|haemolytic disease of the (?:newborn|fetus)|rhesus incompat*|obstructed lab*|malpresentation|transverse lie|cervical incompetence|secondary pph|ectopic|~APH|antepartum ha?em*|placenta (?:praevia|previa|accreta)|placental abruption|abruption|cord prolapse|shoulder dystocia|chorioamnionitis|hyperemesis|hellp|gestational (?:diabetes|hypertension)|~GDM|~PIH|pregnancy induced hypertension|obstetric cholestasis|preterm lab*|premature lab*|threatened (?:miscarriage|preterm|abortion)|incomplete (?:miscarriage|abortion)|septic abortion|~PPROM|~SROM|stillb*|intrauterine death|~IUD at|~IUFD|puerperal sepsis|postpartum sepsis|endometritis|prolonged labou?r|breech|vasa praevia|ruptured uterus|uterine rupture|molar pregnancy|hydatidiform|reduced fetal movement*|~RFM|~PET(?! ?(?:scan|ct))|retained products|~RPOC|perineal tear|(?:3rd|third|4th|fourth) degree tear|uterine inversion|polyhydramnios|oligohydramnios|rhesus disease"],
+ [0,24,"","marasm*|kwashiorkor|severe acute malnut*|~SAM(?! \\d)"],
+ [0,25,"Malaria","mal rdt (?:\\+|pos*)|malaria*|falciparum|vivax|plasmodium"],
+ [0,25,"Other infection","worm infest*|septic(?! (?:tank|arthritis|joint))|hepatitis(?! ?[a-e]\\b)|herpes simplex|~HSV|epstein barr|post herpetic neuralgia|ramsay hunt|scarlatina|necroti[sz]ing soft tissue|flesh eating|bone infection|neurosyphilis|hospital acquired infection|nosocomial|~CDI|~MDR TB|xdr tb|sepsis|septica?emia|bactera?emia|urosepsis|~NNS|dengue|chik(?:ungunya|v)|zika|typhoid|paratyphoid|enteric fever|typhus|scrub typhus|rickett*|leptospir*|weil's disease|melioid*|brucell*|q fever|anthrax|plague|rabies|leishmania*|kala azar|visceral leish*|trypanosom*|sleeping sickness|chagas|schisto*|bilharzia|filaria*|onchocerc*|worms|helminth*|ascaris|hookworm|tapeworm|threadworm|pinworm|strongyloid*|toxoplasm*|tb|tuberculosis|~PTB|pott's disease|diphtheria|scarlet fever|chicken ?pox|varicella|~VZV|shingles|zoster|mumps|rubella|german measles|hand foot (?:and|&) mouth|~HFMD|glandular fever|infectious mono*|~EBV|~CMV|m-?pox|monkey ?pox|parvovirus|slapped cheek|roseola|lyme|erythema migrans|kawasaki|toxic shock|c\.? ?diff*|clostridi(?:um|oides) difficile|endocarditis|osteomyelitis|discitis|encephalitis|brain abscess|cerebral abscess|candida?emia|oral thrush|thrush|candid*|surgical site infection|line infection|neutropenic sepsis|febrile neutropeni*|leprosy|yaws|trachoma|hydatid|cysticerc*|histoplasm*|cryptococc*|aspergill*|mrsa"],
+ [0.5,25,"Other infection","hep(?:atitis)? ?[bcd]"],
+ [0.5,25,"Cancer","ca(?:ncer)? (?:of )?(?:lung|breast|bowel|colon|prostate|pancreas|ovary|cervix|stomach|bladder)|(?:lung|breast|bowel|colon|colorectal|prostate|pancreatic|ovarian|cervical|gastric|stomach|bladder|brain|liver|renal|kidney|oesophageal|esophageal|thyroid|testicular|endometrial|skin|throat|oral|mouth|bone|vulval?|penile|laryngeal|rectal|uterine) (?:ca|cancer|tumou?r|carcinoma|mets|malignancy)|cancer*(?! screen)|carcinoma*|adenocarcinoma|malignan(?:cy|cies|t tumou?r)|metasta*|mets(?! call)|lymphoma*|leuka?em*|myeloma|melanoma|sarcoma|osteosarcoma|glioma|glioblastoma|~GBM|meningioma|brain tumou?r|~BCC|~SCC|basal cell|squamous cell|rodent ulcer|~AML|~CLL|~CML|~HCC|~RCC|hepatoma|mesothelioma|neuroblastoma|wilms*|retinoblastoma|burkitt*|kaposi*|on chemo|chemotherapy|palliative care|end of life care"],
+ [0.5,25,"Eye or ear","blocked ear|ears? blocked|ear wax|conjuctivitis|papilloedema|ectropion|entropion|visual field defect|scratched (?:cornea|eye)|corneal infection|eyelid infection|(?:outer|inner|middle) ear infection|ear infection|eye infection|mastoid infection|ear ?drum perf*|corneal (?:abrasion|ulcer|foreign body|fb)|keratitis|uveitis|iritis|scleritis|episcleritis|optic neuritis|retinal detachment|detached retina|~RD eye|vitreous (?:ha?emorrhage|detachment)|~CRVO|~BRVO|retinal vein|subconjunctival*|blepharitis|stye|hordeolum|chalazion|orbital cellulitis|periorbital cellulitis|preseptal|pink ?eye|aom|~OME|glue ear|mastoiditis|perf(?:orated|ed)? (?:ear ?drum|tm\b|tympanic)|ruptured ear ?drum|burst ear ?drum|cholesteatoma|labyrinthitis|vestibular neur*|bppv|positional vertigo|m[eé]ni[eè]re'?s?|wax impaction|cerumen|swimmer's ear|fb (?:in )?(?:ear|eye)|foreign body (?:in )?(?:ear|eye)"],
+ [0.5,25,"Dental or mouth","dental*|tooth ?ache|tooth (?:abscess|decay|infection)|gingiv*|gum (?:disease|abscess)|pericoronitis|caries|carious|dry socket|mouth ulcer*|aphth*|stomatitis|parotitis|sialadenitis|salivary (?:stone|gland)|wisdom tooth|~NUG"],
+ [0.5,25,"Nose or throat","epistaxis|nose ?bleed*|nasal polyp*|fb nose|fb throat|fish ?bone"],
+ [0.5,25,"Urinary","pyelo*|pyelonephritis|cystitis|renal colic|ureteric (?:colic|stone)|kidney stone*|renal (?:stone|calcul)*|renal calcul*|urolithiasis|nephrolithiasis|bladder stone|urinary retention|urine retention|acute retention|retention of urine|~AUR|clot retention|blocked catheter|catheter (?:problem|change|blocked)|prostatitis|epididym*|orchitis|balanitis|phimosis|hydronephrosis|pyonephrosis|ha?ematuria"],
+ [0.5,25,"Kidney disease","iga nephropathy|goodpasture*|~RPGN|glomeruloneph*|nephritic|nephrotic|~PSGN|missed (?:hd|ha?emodialysis|dialysis)|needs dialysis"],
+ [0.5,25,"Cardiovascular disease","myopericarditis|perimyocarditis|venous thromboembol*|dvt|deep vein thromb*|deep venous thromb*|~VTE|pericarditis|pericardial effusion|myocarditis|superficial thrombophleb*|thrombophlebitis|phlebitis"],
+ [0.5,25,"Nerve or brain","agitated and confused|~NMO|neuromyelitis|nerve injury|neurapraxia|saturday night palsy|facial palsy|(?:ulnar|peroneal|axillary) nerve palsy|erb's palsy|bell'?s? palsy|facial nerve palsy|trigeminal neuralgia|delirium|acute confusion*|vasovagal|syncop*|faint(?:ed|ing|s)?|foot drop|wrist drop|radial nerve palsy|~MS relapse"],
+ [0.5,25,"Gynaecology","~PID(?!:? ?\\d)|breast infection|breast cyst|dermoid cyst|cystocele|rectocele|fibroadenoma|vulvovaginitis|pelvic inflammatory|ovarian cyst*|bartholin*|mastitis|breast abscess|breast lump|menorrhagia|heavy periods|~HMB|~DUB|dysmenorrh*|period pain|bacterial vaginosis|~BV|vaginitis|vaginal (?:thrush|discharge|prolapse)|uterine prolapse|prolapsed uterus|lactation*"],
+ [0.5,25,"Sexual health","~STI|~STD|sexually transmitted*|condylomata|~HPV|human papilloma*|gonorrh*|gonococc*|chlamydia*|syphilis|chancre|chancroid|genital (?:herpes|warts?|ulcer*)|trichomon*|urethritis|urethral discharge|emergency contracep*|morning after pill|post exposure prophyla*|~PEP|~PEPSE"],
+ [0.5,25,"Allergy","allergic reaction|contact allergy"],
+ [0.5,25,"Child health","failure to thrive|faltering growth|~FTT|neonatal check|baby check|newborn check|mesenteric adenitis|perthes*|~DDH|irritable hip|transient synovitis|undescended test*|infant(?:ile)? colic|teething|prematurity|preterm (?:baby|infant)|biliary atresia"],
+ [0.5,25,"Muscle or joint pain","pulled muscle|housemaid's knee|trochanteric pain|myositis|gout|pseudogout|slipped disc|prolapsed disc|disc prolapse|torticollis|frozen shoulder|tennis elbow|bursitis|tend[io]nitis|tendinopathy|tenosynovitis|plantar fasciitis|carpal tunnel|costochondritis|muscle (?:strain|spasm|ache)|myalgia|polymyalgia|~PMR|baker'?s? cyst|reactive arthritis"],
+ [0.5,25,"Stomach or gut","mesenteric lymphadenitis|peptic ulcer*|pud|(?:gastric|duodenal|stomach) ulcer*|h\.? ?pylori|helicobacter|mallory weiss|indigestion|colitis|piles(?! of)|anal fissure|fissure in ano|rectal prolapse|pr bleed*|rectal bleed*|(?:inguinal|umbilical|femoral|hiatus|incisional|groin) hernia|fa?ecal impaction|impacted fa?eces"],
+ [0.5,25,"Something else","adverse drug*|~ADR|side effects? (?:of|from)"],
+ [1.5,22,"","depressed(?! (?:gcs|conscious|skull|frac))|problem gambling|(?:gambling|gaming) (?:addict*|disorder|problem)|(?:compulsive|pathological|harmful) gambling|schizo*|schizoaffective|depression|depressed mood|depressive|bpad|~MDD|~GAD|eating disorder|anorexia nervosa|bulimi*|ocd|obsessive compulsive|eupd|personality disorder|phobia|agoraphobi*|claustrophobi*|alcohol (?:misuse|depend*|excess|use disorder)|substance (?:misuse|abuse|use)|drug (?:misuse|abuse)|alcoholic|panic disorder|~BPD|obsessions|compulsions|dissociat*"],
+ [1.5,21,"","acne|psoriasis|psoriatic plaque|purpura"],
+ [1,25,"Pregnancy check","twin pregnancy|twins|multiple pregnancy"],
+ [1,25,"Hypertension","hbp|hypertention|high bp|raised bp|~HTN|antihypertensives?|losartan|bisoprolol|enalapril"],
+ [1,25,"Diabetes","diabeties|diabetis|dm2|dm1|t[12] ?dm|t[12]d|~IDDM|~NIDDM|~DM|type (?:1|2|one|two) (?:dm|diabet*)|hyperglyca?em*|gliclazide|diabetic foot|~BM high"],
+ [1,25,"Cardiovascular disease","bradyarrhythmia|wenckebach|~ARVC|~CTEPH|chronic venous|av block|tricuspid regurg*|cor pulmonale|venous insufficiency|varicosities|dyslipid*|ventricular septal defect|hole in (?:the )?heart|coarctation|transposition of|atrial (?:fib*|flutter)|af|a fib|afib|~PAF|heart block|bradycardia|tachycardia|arrhythmia*|~CCF|~CHF|~LVF|~HF|hfref|hfpef|cardiac failure|heart failure|cardiomyopath*|~HOCM|~HCM|aortic (?:stenosis|regurg*)|mitral (?:stenosis|regurg*|valve*)|valvular|valve disease|rheumatic heart|~RHD|congenital heart|~VSD|~ASD heart|tetralogy|patent ductus|aortic aneurysm|aaa|triple a|peripheral (?:arterial|vascular) disease|~PAD|~PVD|claudication|varicose vein*|ischa?emic heart|coronary (?:artery|heart) disease|~CAD|~CHD|hyperlipid*|high cholesterol|hypercholesterol*|postural (?:hypotension|drop)|orthostatic|raynaud*|pacemaker|~POTS|pulmonary hypertension|lymphoedema"],
+ [1,25,"Asthma or COPD","emphysema|chronic obstructive"],
+ [1,25,"Lung disease","mucoviscidosis|occupational lung|~PAH|dilated airways|bronchiectasis|pulmonary fibrosis|~IPF|~ILD|interstitial lung|sarcoid*|pleural effusion|sleep apn(?:o?ea|ea)|~OSA|cystic fibrosis|~CF|pneumoconiosis|silicosis|asbestosis|bronchopulmonary dysplasia"],
+ [1,25,"Kidney disease","end stage renal|end stage kidney|transplant*|ckd|esrd|esrf|~ESKD|chronic (?:kidney|renal) (?:disease|failure)|renal failure|kidney failure|renal impairment|(?:on )?(?:ha?emo|peritoneal )?dialysis|kidney transplant|renal transplant|polycystic kidney*|~ADPKD|~PKD"],
+ [1,25,"Urinary","bph|~LUTS|prostatic hyperplasia|enlarged prostate|urinary incontinence|incontinen*|overactive bladder|~OAB|hydroc(?:o?ele|ele)|varicoc(?:o?ele|ele)|enuresis"],
+ [1,25,"Nerve or brain","muscular dystroph*|radiculopath*|migrane|~NF[12]|pseudotumou?r cerebri|polyneuropathy|nerve damage|vestibular schwannoma|neurofibromatosis|myotonic dystrophy|myalgic encephalo*|parkinson*|~MS|multiple sclerosis|~MND|motor neurone|myasthenia*|dementia|alzheimer*|lewy body|cerebral palsy|spina bifida|hydrocephalus|muscular dystrophy|duchenne*|peripheral neuropathy|neuropath*|huntington*|essential tremor|~IIH|intracranial hypertension|cluster headache|vertigo|dizziness|old stroke|post stroke|radiculopathy|hemiplegi*|chronic fatigue|~CFS|acoustic neuroma"],
+ [1,25,"Thyroid or hormone","pituitary tumou?r|sheehan*|hyperaldosteron*|panhypopit*|pituitary (?:failure|insufficiency)|hyperprolactin*|pituitary adenoma|avp deficiency|vasopressin deficiency|metabolic syndrome|pheo*|hypothyroid*|hyperthyroid*|thyrotoxic*|graves*|hashimoto*|underactive thyroid|overactive thyroid|goitre|goiter|thyroid*|levothyroxine|thyroxine|carbimazole|addison*|adrenal insuff*|cushing*|~SIADH|hyperparathyroid*|hypoparathyroid*|acromegaly|hypopituitar*|prolactinoma|diabetes insipidus|pha?eo*|conn's|aldosteronism|pcos|polycystic ovar*|obesity|pre-?diabet*"],
+ [1,25,"Blood disorder","hbss|hbsc|ha?emoglobinopath*|coagulopathy|thrombophilia|myeloprolif*|platelet disorder|bone marrow failure|asplenia|hyposplenism|factor (?:8|9|viii|ix) deficiency|iron overload|methaemoglobin*|low platelets|ana?emi*|~IDA|iron deficien*|b12 deficien*|folate deficien*|pernicious|sickle*|~SCD|thalassa?em*|~G6PD|ha?emophil*|von willebrand|~VWD|~ITP|thrombocytop*|neutropeni*|pancytop*|polycytha?em*|ha?emochromatosis|splenectomy|aplastic"],
+ [1,25,"Stomach or gut","ibs|irritable bowel|crohn*|ulcerative colitis|~UC|~IBD|ha?emorrhoid*|hernia*|diverticul*|gallstones|~MASLD|~NASH|hepatic steatosis|pancreatic insufficiency|gord|gerd|coeliac|cirrhosis|chronic liver disease|~CLD|liver failure|ascites|varices|~NAFLD|fatty liver|gall ?stones?|cholelithiasis|malabsorption|~PEG tube|stoma problem|dysphagia"],
+ [1,25,"Muscle or joint pain","sciatica|crystal arthropathy|crest syndrome|~EGPA|~EDS|systemic sclerosis|sicca|polyangiitis|churg strauss|polyarteritis|takayasu*|wegener*|hypermobil*|chronic widespread pain|~RA|ankylosing|spondyl*|lupus|~SLE|fibromyalgia|osteoporo*|osteomalacia|rickets|vitamin d defic*|~JIA|still's disease|vasculitis|scleroderma|sj[oö]gren*|polymyositis|dermatomyositis|ehlers*|~HSP|henoch*|iga vasculitis"],
+ [1,25,"Eye or ear","glaucoma|cataract*|macular degen*|~AMD|~ARMD|diabetic retinopathy|retinopathy|tinnitus|hearing loss|deaf*|vision loss|loss of vision|lost glasses|~POAG"],
+ [1,25,"Gynaecology","~IUD|~IUS|~POP|coil (?:check|fitting|removal|problem)|subfertility|birth control|combined pill|cervical (?:ectropion|erosion)|vaginal atrophy|atrophic vaginitis|pessary|endometriosis|fibroid*|menopaus*|infertil*|amenorrh*|prolapse|contracepti*|~OCP|~COCP|depo provera"],
+ [1,25,"Sexual health","human immunodeficiency|hiv|aids(?= |$)|~ARVs?|antiretroviral*|on ART"],
+ [1,25,"Child health","attention deficit|asperger*|cryptorchid*|neurodevelopment*|down'?s? syndrome|trisomy 21|~T21|adhd|autis*|~ASD|developmental delay|learning disab*|cleft (?:lip|palate)|turner'?s? syndrome|klinefelter*|marfan*"],
+ [1,25,"Allergy","allerg(?:y|ic) (?:to|rhinitis)|drug allergy|food allergy|(?:penicillin|latex) allergy|allergic rhinitis|~CMPA|milk (?:protein )?allergy|nut allergy|peanut allergy"],
+ [1,25,"Something else","gender dysphoria|gender incongruence|somatic symptom|dehydrat*|vitamin defic*|scurvy|beriberi|pellagra|obese|frailty|medically unexplained|tired all the time|~TATT|chronic pain"]
+];
+var DX=null;
+function dxTerm(x){ return x.replace(/ae(?!\?)/g,"a?e").replace(/oe(?!\?)/g,"o?e").replace(/'s\b/g,"['\u2019]?s").replace(/ \?/g,"[\\s-]*").replace(/ /g,"[\\s-]+").replace(/([a-z])\*/g,"$1\\w*")+(/[a-z)]$/.test(x)&&!/s$/.test(x)?"s?":""); }
+function dxBuild(){
+  return DX_LIST.map(function(l){
+    var low=[], up=[]; dxSplit(l[3]).forEach(function(x){ if(x.charAt(0)==="~") up.push(dxTerm(x.slice(1))); else low.push(dxTerm(x)); });
+    return {tier:l[0],event:l[1],kind:l[2],res:[low.length?new RegExp("\\b(?:"+low.join("|")+")(?!\\w)","gi"):null,up.length?new RegExp("\\b(?:"+up.join("|")+")(?!\\w)","g"):null]};
+  });
+}
+/* split on | but not inside brackets */
+function dxSplit(x){ var out=[""], d=0; x.split("").forEach(function(c){ if(c==="("||c==="[") d++; if(c===")"||c==="]") d--; if(c==="|"&&!d) out.push(""); else out[out.length-1]+=c; }); return out; }
+/* today's note only: past history, relatives and "no asthma, epilepsy or TB" are blanked, letter for letter */
+function dxToday(t){
+  var gone=function(x){ return x.replace(/[^\n]/g," "); };
+  t=t.replace(/\b(?:pmhx?|past (?:medical )?(?:hx|history)|background(?: of)?|bg|b\/g|fhx?|family (?:hx|history))\b(?::?\s*(?:nil|none|nad|unremarkable)\b|[^.;\n]*?(?=[.;\n]|$|,\s*(?:cough|sore|fever|pyrex|d ?& ?v|diarr|loose|watery|bloody|rash|itch|pain|vomit|sob|short|fell|chest|head|abdo|swollen|\d+\/\d)|\b(?:now|today|c\/o|presents?|presenting|here with|p\/c)\b))/gi,gone)
+   .replace(/(\bby (?:his |her |their |the )?)?\b(?:mother|mum|mom|father|dad|wife|husband|partner|son|daughter|brother|sister|sibling|kid|parent|grandmother|grandfather|gran|nan|uncle|aunt|cousin|friend|neighbour|family|housemate|roommate|tentmate|colleague)s?(?:['\u2019]s)? (?:(?:who|also|recently|just|currently) )?(?:has|have|had|with|got|died)\b(?! (?:noticed|brought|been|seen|given|tried|concern|worr|report))[^.,;\n]*/gi,function(x,by){ return by?x:gone(x); })
+   .replace(/\b(?:safety ?-?net\w*|sn)\s*(?::|re\b|for\b|about\b)[^.;\n,]*(?:, ?\w+(?=\.))?|\b(?:advised|advice|warned|leaflet) (?:re|about|on)\b[^.;\n,]*|\b(?:return|come back|back) if\b[^.;\n,]*/gi,gone)
+   .replace(/\b[\w ]+ red flags? neg\w*/gi,gone)
+   .replace(/\b(?:no|denies|denied|without|nil)\b(?: [\w\/'-]+){1,4}(?:, ?[\w\/'-]+(?: [\w\/'-]+){0,3}){0,6},? (?:or|nor) [\w\/'-]+(?: [\w'-]+)?/gi,gone);
+  return t;
+}
+/* one word, or a word with only an age and sex: "ms", "45M ra" is read as if typed in capitals */
+function dxCaps(t){
+  var core=t.replace(/\b(?:\d{1,3}\s?(?:yo|y\/o|yrs?|y)?\s?[mf]?|[mf]\s?\d{0,3}|male|female)\b/gi," ").replace(/[?.,;:!]/g," ").trim(), at;
+  if(/^[a-z][\w&]{1,5}$/i.test(core)&&(at=t.lastIndexOf(core))>=0) return t.slice(0,at)+core.toUpperCase()+t.slice(at+core.length);
+  return t;
+}
+var DX_BEFORE=/(?:(?:(?:^|[.,;]\s*)old|\b(?:no|not|never|nil|without|denies|denied|excluded?|excludes|r\/o|unlikely|\?no|on [\w-]+ for|ruled out for|doesn['\u2019]?t (?:have|look|seem)|imms:?|vaccinated vs|previous|previously|prev|prior|past|h\/o|hx(?: of)?|history of|neg(?:ative)?(?: for)?|-ve(?: for)?|risk of|red flags? (?:for|of)|safety ?-?net\w* (?:re|for|about)|screen(?:ed|ing)? for|vaccinated (?:for|against)|immuni[sz]ed against|worried about|scared of|fear of|exposed to|exposure to|contacts? (?:of|with)|(?:signs?|symptoms?|evidence|features) of))\s+(?:an? |of |any |for )?(?:[\w-]+\s+)?)$/i;
+var DX_LONG=/(?:\d\s*(?:\/\s*\d+|days?|d|weeks?|wks?|w|hrs?|hours?|h|months?|yrs?|years?)|\bshort|\blong)\s*(?:h\/o|hx|history)(?: of)?\s+(?:[\w-]+\s+)?$/i;
+var DX_AFTER=/^(?:[^.,;\n]{0,25}\b(?:(?:19|20)\d\d\b(?!\s?ml)|(?:years?|yrs?|months?) ago|last year|ruled out|excluded|not needed|unlikely|less likely|as (?:a )?child|in childhood|resolved)|\W{0,2}\s*(?:jab|vacc\w*|vax\w*|immuni\w*|imms?\b|booster|screen\w*|season|campaign|prevention|nets?\b|drops\b|contacts?\b|prophylaxis|teacher|lesson|class\b|kit\b|leaflet|poster|talk\b|awareness)|[\s,?:-]*\b(?:rdt|test|swab|pcr|film|smear)s?\s*(?:neg|-ve)|(?:(?:\s?[\/&]\s?|\s+and\s+)[\w-]+){0,2}\s*\??\s*(?:rdt|test|swab|pcr|screen|serology|ag|lft|film|smear|dipstick|antigen)?s?\s*(?::\s*)?(?:neg\b|negative|-ve))/i;
+/* the same letters meaning something else: once daily, room air, on examination */
+var DX_OTHERWISE={OD:/(?:\d\s*(?:mg|mcg|micrograms?|g|ml|units?|iu|puffs?|tabs?|%)?|\b(?!(?:took|para\w*|opi\w*|heroin|deliberate|intentional|accidental|mixed|staggered|tca|drug|possible|query|after|with|post)\b)[a-z]{3,})\s*$/i,
+  RA:/(?:%|\b(?:on|in|sats?|spo2)|\b(?:sats?|spo2)\D{0,4}\d+)\s*(?:on |in )?$/i,PE:/\bo\/e:?\s*$/i};
+function dxFind(t,tier){
+  if(!DX) DX=dxBuild();
+  var best=null, caps=dxCaps(t);
+  DX.forEach(function(g){ if(g.tier!==tier&&!(tier===1&&g.tier===0.5)) return; g.res.forEach(function(re,isCaps){ if(!re) return; var m, x=isCaps?caps:t; re.lastIndex=0;
+    while((m=re.exec(x))){
+      var pre=t.slice(Math.max(0,m.index-60),m.index), post=t.slice(m.index+m[0].length,m.index+m[0].length+45);
+      if((DX_BEFORE.test(pre)&&!DX_LONG.test(pre))||DX_AFTER.test(post)||(tier===0.5&&/\b(?:known|stable|longstanding)\s+$/i.test(pre))||(DX_OTHERWISE[m[0]]&&DX_OTHERWISE[m[0]].test(pre))) continue;
+      var u=g.event===17||g.event===19||g.event===20, bu=best&&best.urgent; /* an emergency beats another diagnosis; then the first one written, then the longer name */
+      if(!best||(u&&!bu)||(u===bu&&(m.index<best.at||(m.index===best.at&&m[0].length>best.word.length)))) best={at:m.index,word:t.substr(m.index,m[0].length),event:g.event,kind:g.kind,urgent:u};
+      break;
+    } }); });
+  return best;
+}
+
 /* ---------- rules classifier: offline, deterministic ---------- */
 function band(y){return y<1?"<1":y<5?"1-4":y<18?"5-17":y<65?"18-64":"65+";}
 function classify(note){
   var t=(note||"").replace(/hay ?fever|\b(?:old|hx(?: of)?|h\/o|s\/p|known|post) (?:splenectomy|fasciotom\w*)|(?:splenectomy|fasciotom\w*) (?:as (?:a )?(?:child|kid|teen\w*)|aged \d+|scars?)/gi,function(x){return x.replace(/./g," ");}), ev=[], out={sex:null,age:null,years:null,event:null,procs:[],outcome:null,relation:null,prot:[],evidence:ev,flag:"",alts:[],why:{}}, cf="sex";
   /* Words just before a match that turn it round. Sex and age are never negated ("No allergies F 30"). English only. */
   var NEG={
-    event:/\b(?:(?:no|denies|denied|without|nil)\s+(?:(?:evidence|signs?|symptoms?) of\s+)?(?!(?:allerg|pmh|med|regular|improv|better|relief|inhaler|insulin|tablet|appetite)\w*\s)(?:[\w-]+\s+)?(?:n?or\s+(?:[\w-]+\s+)?)?|(?:not|never)\s+(?:an?\s+)?|(?:pmh|previous|prev)\s+(?:[\w-]+\s+)?)$/i,
+    event:/\b(?:(?:no|denies|denied|without|nil)\s+(?:(?:evidence|signs?|symptoms?) of\s+)?(?!(?:allerg|pmh|med|regular|improv|better|relief|inhaler|insulin|tablet|appetite)\w*\s)(?:[\w-]+\s+)?(?:n?or\s+(?:[\w-]+\s+)?)?|(?:not|never)\s+(?:an?\s+)?|(?:pmh|previous|prev|h\/o|contacts? (?:of|with)|exposed to|exposure to)\s+(?:[\w-]+\s+)?)$/i,
     outcome:/\b(?:not\s+(?:for\s+|being\s+|yet\s+)?|no need (?:to|for)\s+|\bfrom (?:the )?|\bno |\bworks? |declined\s+|\b(?:previous|prev|recent|hx)\s+)$/i,
     relation:/\bnot\s+$/i
   };
   NEG.procs=NEG.prot=NEG.event;
   /* and words after it, in the same clause: "splenectomy 2010", "?NOF ruled out" */
   var OVER=/^[^.,;]{0,25}\b(?:(?:19|20)\d\d\b(?!\s?ml)|(?:years?|yrs?|months?) ago|last year|ruled out|excluded|not needed)/i;
+  var JAB=/^\s*(?:jab|vacc\w*|vax\w*|booster|contacts?\b|drops\b|campaign)/i;
   function find(re){
     var g=new RegExp(re.source,re.flags.indexOf("g")<0?re.flags+"g":re.flags), neg=NEG[cf], m;
-    while((m=g.exec(t))){ if(!neg||(!neg.test(t.slice(Math.max(0,m.index-60),m.index))&&!(cf!=="relation"&&OVER.test(t.slice(m.index+m[0].length,m.index+m[0].length+45))))) return m; if(!m[0]) g.lastIndex++; }
+    while((m=g.exec(t))){ if(cf==="event"&&JAB.test(t.slice(m.index+m[0].length,m.index+m[0].length+20))){ if(!m[0]) g.lastIndex++; continue; } if(!neg||(!neg.test(t.slice(Math.max(0,m.index-60),m.index))&&!(cf!=="relation"&&OVER.test(t.slice(m.index+m[0].length,m.index+m[0].length+45))))) return m; if(!m[0]) g.lastIndex++; }
     return null;
   }
   function hit(re){var m=find(re);if(m){var w=m[0].replace(/^[\s.,;:+&()]+/,"");ev.push(w);(out.why[cf]=out.why[cf]||[]).push(w);return m;}return null;}
@@ -664,16 +786,24 @@ function classify(note){
   if(yrs!==null&&yrs<=120){out.age=band(yrs);out.years=Math.floor(yrs);}
   // health event: trauma first
   cf="event";
+  var today=dxToday(t), tAll=t, take=function(d){ if(!d) return false; out.event=d.event; if(d.event===OTHER_ID) out.sub=d.kind; ev.push(d.word); (out.why.event=out.why.event||[]).push(d.word); return true; };
   var maj=[], tet=/(?:mandib|jaw|punch|assault|\bface\b|facial|cheek)/i.test(t)&&!/lockjaw/i.test(t)?/suspected tetanus/i:/trismus|lockjaw|suspected tetanus/i;
-  if(hit(/gcs\s*(?:of\s*)?(?:[3-9]|1[0-2])\b|unequal pupils|skull|can'?t move (?:his |her |their )?legs|paraly\w*|no power in (?:his |her |their |both )?legs|no leg power|spinal (?:injur|cord|fract|#|tender)\w*|no sensation|depressed (?:skull )?fracture/i)) maj.push(4);
+  if(hit(/gcs\s*(?:of\s*)?(?:[3-9]|1[0-2])\b|unequal pupils|skull|can'?t move (?:his |her |their )?legs|paraly\w*|no power in (?:his |her |their |both )?legs|no leg power|spinal (?:injur|cord(?! compress)|fract|#|tender)\w*|no sensation|depressed (?:skull )?fracture/i)) maj.push(4);
   if(hit(/flail\w*|stab wound|rigid abdomen|penetrating|ha?emothorax|eviscerat\w*|pneumothorax|tension pneumo\w*|chest drain|(?:open|sucking) (?:[lr] |left |right )?chest wound|(?:pelvis|pelvic) (?:unstable|fracture|#)|unstable pelvis|splenectomy/i)) maj.push(5);
-  if(hit(/open (?:[\w\/]+ ){0,2}(?:tib\S*|fem\S*|fracture|#)|\?\s?nof\b|(?:femur|femoral|\bnof\b|hip) (?:fracture|#)|(?:fractured?|broken|#) (?:[\w-]+ ){0,2}(?:femur|\bnof\b|hip\b)|pulseless|compartment synd\w*|crush injury|degloving|fasciotom\w*|mangled|limb[- ]threatening|traumatic amputation/i)) maj.push(6);
+  if(hit(/open (?:[\w\/]+ ){0,2}(?:tib\S*|fem\S*|fracture|#)|\?\s?nof\b|(?:femur|femoral|\bnof\b|hip) (?:fracture|#)|\bnof\b|fractured? neck of femur|(?:fractured?|broken|#) (?:[\w-]+ ){0,2}(?:femur|\bnof\b|hip\b)|pulseless|compartment synd\w*|crush injury|degloving|fasciotom\w*|mangled|limb[- ]threatening|traumatic amputation/i)) maj.push(6);
   var mod=hit(/ha?ematoma block|sedation|(?:reduc\w*|mua) (?:w|with|under) midaz\w*|regional block|nerve block|ketamine|bier'?s? block/i);
   var min=hit(/steri-?strips?|sprain\w*|tubigrip|abrasion|graze\w*|bruis\w*|(?:light|dry|simple|clean) dressing|(?:clean|cool)(?:ed)?(?: and|,| \+| &) dress(?:ed|ing)|strapping|buddy[- ]?strap\w*|glued?\b|splinter|first aid/i);
   var LOCAL=/[Ss]utur\w*|[Ss]titch\w*|[Ll]ocal ana?esth\w*|\bLA\b|[Ll]idocaine|[Ll]ignocaine/, local=!!find(LOCAL);
   var laMinor=!!PROFILES[profileId].laIsMinor; /* the 2019 definition counts local anaesthetic as minor; the 2016 draft left it between minor and moderate */
-  var generic=!!find(/lacerat\w*|\blacs?\b|\bcuts?\b(?! (?:down|off|road|by))|\bgash\w*|fractur\w*|#|broken (?:arm|leg|wrist|ankle|rib|finger|toe|nose|bone|collar)\w*|wound(?! check)\w*|injur\w*|dislocat\w*|crush(?:ed)?\b(?! (?:chest|central))|\bfell\b(?! (?:asleep|ill|unwell|pregnant))|\bfall\b|\bburn(?:s|t|ed)?\b(?! (?:when|on) (?:pass|urin|pee))|scald\w*|puncture\w*|dog bite|bitten by a dog|twisted|rolled (?:[lr] |left |right |his |her )?ankle/i);
-  if(!maj.length&&find(tet)){ hit(tet); out.event=15; }
+  t=t.replace(/\b(?:kidney|renal|lung|liver|nerve|pressure|myocardial|reperfusion|injection) injur\w*/gi,function(x){return x.replace(/./g," ");}); /* these are illnesses */
+  var generic=!!find(/lacerat\w*|\blacs?\b|\bcuts?\b(?! (?:down|off|road|by))|\bgash\w*|fractur\w*|#|broken (?:arm|leg|wrist|ankle|rib|finger|toe|nose|bone|collar)\w*|wound(?! check)\w*|injur\w*|\binj\b|dislocat\w*|crush(?:ed)?\b(?! (?:chest|central))|\bfell\b(?! (?:asleep|ill|unwell|pregnant))|\bfall\b|\bburn(?:s|t|ed)?\b(?! (?:when|on) (?:pass|urin|pee))|scald\w*|puncture\w*|(?:dog|cat|rat|human|monkey|animal|horse) bite|bitten by a (?:dog|cat|rat|monkey)|twisted|rolled (?:[lr] |left |right |his |her )?ankle/i);
+  t=tAll;
+  var trauma=dxFind(today,2), named=generic?null:dxFind(today,-1);
+  if(trauma&&maj.indexOf(trauma.event)<0){ ev.push(trauma.word); (out.why.event=out.why.event||[]).push(trauma.word); maj.push(trauma.event); }
+  /* ketamine or a dressing for an abscess is not an injury */
+  if(!named&&!maj.length&&!generic&&(mod||min)&&!(min&&/sprain|abras|graz|bruis|splint|strap|tubi/i.test(min[0]))) { named=dxFind(today,0)||dxFind(today,0.5); if(named&&!/abscess|ulcer|sore|bites?$|cyst|nail|carbuncle|infect|torsion|septic|celul|lipoma/i.test(named.word)) named=null; }
+  if(named){ delete out.why.event; take(named); }
+  else if(!maj.length&&find(tet)){ hit(tet); out.event=15; }
   else if(maj.length){out.event=maj[0]; out.alts=maj.slice(1); if(maj.length>1) out.flag=FLAG_POLY;}
   else if(mod&&min){out.event=7; out.alts=[8]; out.flag=FLAG_BOTH;}
   else if(mod){out.event=7; out.alts=[8];}
@@ -681,13 +811,19 @@ function classify(note){
   else if(generic&&local&&laMinor){out.event=8; hit(LOCAL);}
   else if(generic){out.flag=local?FLAG_LOCAL:FLAG_SEV; out.alts=[8,7];}
   else{
-    var med=[[23,out.sex===3?/[2-4]\+ prot\w*|waters gone/i:/$^/],[13,/measles|koplik/i],[14,/mening\w*|neck stiff\w*/i],[15,/tetanus(?! (?:jab|booster|shot|vacc|tox|given|up to|status|utd|cover))|trismus|lockjaw/i],[16,/flaccid/i],[17,/ha?emorrhagic fever/i],[12,/jaundice\w*|yellow (?:eyes|skin|sclera\w*)/i],
-     [11,/bloody (?:loose )?(?:diarrh\w*|stools?|poo)|blood(?: and mucus|\+mucus)? in (?:the |his |her )?(?:stools?|poo)|dysentery/i],[10,/diarrh\w*|\bd ?(?:&|\+|and) ?v\b|(?:loose|watery|runny|rice[- ]?water) (?:stools?|poos?|motions?)|gastroenteritis/i],[23,/obstructed labou?r|\bpph\b|postpartum ha?em\w*|eclamp\w*|antepartum|\bpv bleed\w*|miscarr\w*|retained placenta|waters broke|pre-?eclampsia|(?:cat(?:egory)? ?[1-4]|emergency) section|fetal (?:brady|tachy)\w*/i],
-     [19,/appendic\w*|perforat\w*|strangulat\w*|peritonitis|acute abdomen|torsion|bowel obstruction|(?:incarcerated|irreducible|obstructed) (?:[\w-]+ ){0,2}hernia/i],[20,/asthma\w*|\bn?stemi\b|heart attack|\bstroke\b|facial droop|pulmonary embol\w*|poison\w*|carbon monoxide|overdose|seizure\w*|convuls\w*|\bdka\b|\bhypo(?:glyc\w*)?\b|anaphyla\w*|snake ?bite/i],
+    var med=[[23,out.sex===3?/[2-4]\+ prot\w*|waters gone/i:/$^/],[13,/measles|koplik/i],[14,/mening(?!iom|ocel)\w*|neck stiff\w*/i],[15,/tetanus(?! (?:jab|booster|shot|vacc|tox|given|up to|status|utd|cover))|trismus|lockjaw/i],[16,/flaccid/i],[17,/ha?emorrhagic fever/i],[12,/jaundice\w*|yellow (?:eyes|skin|sclera\w*)/i],
+     [11,/bloody (?:loose )?(?:diarrh\w*|stools?|poo)|blood(?: and mucus|\+mucus)? in (?:the |his |her )?(?:stools?|poo)|dysentery/i],[10,/diarrh\w*|\bd ?(?:&|\+|and) ?v\b|(?:loose|watery|runny|rice[- ]?water) (?:stools?|poos?|motions?)|gastroenteritis|\bd ?x ?\d+(?:\/|\b)/i],[23,/obstructed labou?r|\bpph\b|postpartum ha?em\w*|eclamp\w*|antepartum|\bpv bleed\w*|miscarr\w*|retained placenta|waters broke|pre-?eclampsia|(?:cat(?:egory)? ?[1-4]|emergency) section|fetal (?:brady|tachy)\w*/i],
+     [19,/appendic\w*|perforat\w*(?! (?:ear|tm\b|tympanic|septum))|strangulat\w*|peritonitis|acute abdomen|torsion|bowel obstruction|(?:incarcerated|irreducible|obstructed) (?:[\w-]+ ){0,2}hernia/i],[20,/asthma\w*|\bn?stemi\b|heart attack|\bstroke\b|facial droop|pulmonary embol\w*|poison\w*|carbon monoxide|overdose|seizure\w*|convuls\w*|\bdka\b|\bhypo(?:glyc\w*)?\b|anaphyla\w*|snake ?bite/i],
      [9,/cough\w*|pneumonia|sore throat|(?:respiratory|chest) infection|\buri\b|\burti\b|\blrti\b|bronchiolitis|croup|tonsillitis|runny nose|coryza\w*/i],[20,/chest pain|crushing cp\b/i],[24,/\bmuac\b|wasting|malnutrition|\bsam\b/i],[22,/panic\w*|acute stress|anxi\w*|flashbacks?|nightmares?|reliving|insomnia|(?:not|can'?t|cannot|unable to) sleep\w*|low mood|tearful|hearing voices|paranoi\w*|grandiose|psychosis|psychotic|suicid\w*/i],
      [21,/\brash\w*|scabies|burrows|impetigo|fungal|cellulitis|eczema|dermatitis|ringworm|\bitch\w*|\bboils?\b/i],[18,/fever|febrile|pyrexia/i],[22,/bipolar/i]];
-    for(var i=0;i<med.length;i++){ if(hit(med[i][1])){out.event=med[i][0];break;} }
+    var dx=null, hurt=/\bhit\b(?! rate)|kicked|rugby|trapped|blunt trauma|head (?:strike|trauma)/i.test(t); t=today; /* a note about an injury never becomes a background illness */
+    /* a named diagnosis, then the diagnosis list, then symptoms such as cough, rash or fever */
+    for(var i=0;i<med.length&&out.event===null;i++){ if(med[i][0]===9&&!dx&&!hurt){ dx=1; if(take(dxFind(today,0))) break; } if(dx===1&&med[i][0]!==9){ dx=2; if(take(dxFind(today,0.5))) break; } if(hit(med[i][1])) out.event=med[i][0]; }
+    if(out.event===null&&!hurt) take(dxFind(today,1));
     if(out.event===null){ for(var k2=0;k2<OTHER_KINDS.length;k2++){ if(OTHER_KINDS[k2][1]&&hit(OTHER_KINDS[k2][1])){ out.event=OTHER_ID; out.sub=OTHER_KINDS[k2][0]; break; } } }
+    t=tAll;
+    if(out.event===null&&!hurt) take(dxFind(today,1.5));
+    if(out.event===null){ var hay=/hay ?fever/i.exec(note); if(hay&&!/\bno $/i.test(note.slice(0,hay.index))) take({word:hay[0],event:OTHER_ID,kind:"Allergy"}); }
   }
   // procedures
   cf="procs";
@@ -785,7 +921,7 @@ function tryText(T){
 }
 /* ---------- patient copy: a receipt-sized slip the patient takes away ----------
    Built only from confirmed boxes. A box nobody confirmed leaves a blank line for a pen: Stet never fills it in and never writes advice.
-   Items 19 to 22 are named by the response, and that name could be a sensitive one, so they are left for a pen too, and their number is not printed.
+   Items 19 to 22 are named by the response, and that name could be a sensitive one, so they are left for a pen too, and their number is not printed. Cancer and sexual health are left for a pen as well.
    No free text from the note is ever put on it. Protection boxes never reach the paper or its box numbers, because someone else may read it. PLAIN is the whole wording, in one place so a clinician can check it. */
 var PLAIN={
  event:{4:"A serious injury to the head or spine.",5:"A serious injury to the chest or belly.",6:"A serious injury to an arm or leg.",7:"A moderate injury.",8:"A minor injury.",
@@ -793,7 +929,9 @@ var PLAIN={
   16:"Sudden floppy weakness (acute flaccid paralysis).",17:"A fever illness that can cause bleeding (acute haemorrhagic fever).",18:"A fever. The cause is not known yet.",
   19:"A surgical emergency, not an injury.",20:"A medical emergency.",21:"A skin problem.",22:"A mental health problem.",23:"A problem with pregnancy or birth.",24:"Severe malnutrition."},
  kind:{"Hypertension":"High blood pressure.","Diabetes":"Diabetes.","Cardiovascular disease":"A heart or circulation problem.","Asthma or COPD":"Asthma or COPD.","Muscle or joint pain":"Muscle or joint pain.","Epilepsy":"Epilepsy.",
-  "Stomach or gut":"A stomach or gut problem.","Eye or ear":"An eye or ear problem.","Pregnancy check":"A pregnancy check.","Urinary":"A urinary problem.","Headache":"Headache.","Medicines ran out":"Your medicines ran out."},
+  "Stomach or gut":"A stomach or gut problem.","Eye or ear":"An eye or ear problem.","Pregnancy check":"A pregnancy check.","Urinary":"A urinary problem.","Headache":"Headache.","Medicines ran out":"Your medicines ran out.",
+  "Malaria":"Malaria.","Other infection":"An infection.","Cancer":"","Lung disease":"A lung problem.","Kidney disease":"A kidney problem.","Nerve or brain":"A nerve or brain problem.","Thyroid or hormone":"A hormone problem.",
+  "Blood disorder":"A blood problem.","Dental or mouth":"A tooth or mouth problem.","Nose or throat":"A nose or throat problem.","Gynaecology":"A women's health problem.","Sexual health":"","Allergy":"An allergy.","Child health":"A child health problem."},
  procs:{26:"An operation (major procedure).",27:"A minor procedure.",28:"An amputation.",29:"A vaginal birth.",30:"A caesarean birth.",31:"A pregnancy or birth procedure (other)."},
  outcome:{32:"You can leave. No return visit is planned.",33:"You can leave, but you need to be seen again.",34:"You are staying here for care.",35:"You are being sent to another place for care.",36:"You chose to leave before your care was finished.",39:"You need long-term rehabilitation."},
  where:{33:"When and where",35:"Where to go",39:"Where to go"}
@@ -919,10 +1057,10 @@ function whyFor(f){
 }
 /* one search across every box: matches by form number or name, and lets the note rules read the phrase too */
 function findMatches(q){
-  q=q.trim().toLowerCase(); if(!q) return [];
+  var typed=q.trim(); q=typed.toLowerCase(); if(!q) return [];
   var out=[], seen={}, add=function(f,id){ var k=f+":"+id; if(!seen[k]){ seen[k]=1; out.push([f,id]); } };
-  var sg=classify(q);
-  if(sg.event!==null) add("event",sg.event);
+  var sg=classify(typed);
+  if(sg.event!==null){ add("event",sg.event); if(sg.event===OTHER_ID&&sg.sub) out[0].push(sg.sub); }
   (sg.alts||[]).forEach(function(id){add("event",id);});
   sg.procs.forEach(function(id){add("procs",id);});
   if(sg.outcome!==null) add("outcome",sg.outcome);
@@ -964,7 +1102,7 @@ function renderFields(){
   if(q){
     var m=findMatches(q);
     h='<div class="frow"><div class="rh"><span class="rl">Matches</span><span class="why">tap one to put it in</span></div>'+(m.length?'<div class="tg t2">'+m.map(function(x){
-      return '<button type="button" class="tl hit" data-hf="'+x[0]+'" data-hv="'+esc(x[1])+'"><small>'+FIELD_NAME[x[0]]+"</small><span>"+(x[0]==="age"?esc(x[1])+" years":"<i>"+no(x[1])+"</i> "+esc(itemName(x[1])))+"</span></button>";}).join("")+"</div>"
+      return '<button type="button" class="tl hit" data-hf="'+x[0]+'" data-hv="'+esc(x[1])+'"'+(x[2]?' data-hs="'+esc(x[2])+'"':"")+'><small>'+FIELD_NAME[x[0]]+"</small><span>"+(x[0]==="age"?esc(x[1])+" years":"<i>"+no(x[1])+"</i> "+esc(x[2]?"Other: "+x[2].toLowerCase():itemName(x[1])))+"</span></button>";}).join("")+"</div>"
       :'<p class="small">No box matches. Try another word or a box number.</p>')+"</div>";
   } else {
     var freq=tally(dayRows()).count;
@@ -1003,13 +1141,13 @@ function renderFields(){
 }
 $("find").addEventListener("input",function(){renderFields();});
 /* full list for one row: a dense grid that fits one screen, or a list with the WHO definitions */
-var sheetF=null, sheetDefs=false;
+var sheetF=null, sheetDefs=false, sheetSub=null;
 function renderSheet(){
-  if(!sheetF) return;
+  sheetSub=null; if(!sheetF) return;
   var q=$("sheet-q").value.trim().toLowerCase(), isNum=/^\d+$/.test(q), h="", cols=sheetF==="event"?4:2;
   var stOf=function(f,id){return (f==="procs"||f==="prot")?(rec[f][id]||0):(rec[f].v===id?rec[f].s:0);};
-  var block=function(title,f,arr){
-    arr=arr.filter(function(o){ return !q||(isNum?String(no(o.id)).indexOf(q)===0:(itemName(o.id)+" "+shortName(o.id)+" "+(o.g||"")).toLowerCase().indexOf(q)>=0); });
+  var block=function(title,f,arr,all){
+    arr=arr.filter(function(o){ return all||!q||(isNum?String(no(o.id)).indexOf(q)===0:(itemName(o.id)+" "+shortName(o.id)+" "+(o.g||"")).toLowerCase().indexOf(q)>=0); });
     if(!arr.length) return;
     h+='<div class="sg">'+esc(title)+'</div><div class="'+(sheetDefs?"ol":"tg t"+cols)+'">'+arr.map(function(o){
       var st=stOf(f,o.id), c=st===2?" conf":st===1?" sugg":"", d=defOf(o);
@@ -1024,6 +1162,7 @@ function renderSheet(){
   }
   else if(sheetF==="also"){ block("Procedure","procs",items(PROCS)); block("Protection concern","prot",items(PROT)); }
   else {
+    if(sheetF==="event"&&q&&!isNum){ var as=classify($("sheet-q").value.trim()); sheetSub=as.event===OTHER_ID?as.sub:null; if(as.event!==null) block(as.sub?"Reads as other: "+as.sub.toLowerCase():"Reads as","event",items(EVENTS).filter(function(o){return o.id===as.event;}),true); }
     var f=sheetF, all=items(FIELD_LIST[f]), likely=q?[]:recsFor(f,tally(dayRows()).count);
     if(likely.length&&likely.length<all.length) block("Likely",f,likely.map(function(id){return all.filter(function(o){return o.id===id;})[0];}));
     var rest=all.filter(function(o){return likely.indexOf(o.id)<0;}), groups=[];
@@ -1065,8 +1204,9 @@ $("sheet-list").addEventListener("click",function(e){
   if(sheetF==="sub"){ rec.sub=b.getAttribute("data-sub"); closeSheet(); renderFields(); return; }
   var f=b.getAttribute("data-f"), v=parseInt(b.getAttribute("data-v"),10), set=true;
   if(f==="procs"||f==="prot"){ if(rec[f][v]===2) delete rec[f][v]; else rec[f][v]=2; }
-  else if(rec[f].v===v&&rec[f].s===2){ rec[f]={v:null,s:0}; set=false; }
+  else if(rec[f].v===v&&rec[f].s===2&&!(f==="event"&&v===OTHER_ID&&sheetSub&&sheetSub!==rec.sub)){ rec[f]={v:null,s:0}; set=false; }
   else rec[f]={v:v,s:2};
+  if(f==="event"&&v===OTHER_ID&&set&&sheetSub) rec.sub=sheetSub; /* searched for by name, so the kind is known */
   renderFields();
   if(f==="event"&&v===OTHER_ID&&set&&!rec.sub){ openSheet("sub"); return; }
   if(sheetF==="also"||!set) renderSheet(); else closeSheet();
@@ -1113,6 +1253,7 @@ $("fields").addEventListener("click",function(e){
   if(hit){
     f=hit.getAttribute("data-hf"); raw=hit.getAttribute("data-hv"); v=f==="age"?raw:parseInt(raw,10);
     if(f==="procs"||f==="prot") rec[f][v]=2; else rec[f]={v:v,s:2};
+    if(f==="event"&&hit.getAttribute("data-hs")) rec.sub=hit.getAttribute("data-hs");
     $("find").value=""; renderFields(); if(f==="event"&&v===OTHER_ID&&!rec.sub) openSheet("sub"); return;
   }
   var m=e.target.closest(".more"); if(m){ openSheet(m.getAttribute("data-more")); return; }

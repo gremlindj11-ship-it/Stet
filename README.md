@@ -18,6 +18,7 @@ Open the page once with a connection. After that it works with no signal, and on
 - **Two ways to work.** *Shown first*: Stet suggests and you confirm. *Check after*: you pick with nothing shown, and Stet speaks only where it reads the note differently. Advice shown first is known to pull people toward it; check-after is there so that can be measured and avoided. Set it under Report, Form setup.
 - **Relation tiles carry the WHO wording** ("in the event itself", "afterwards, e.g. clean-up", "flare-up or lost medicines"), because relation to the event is one of the least-completed fields in real reports.
 - **One setup for the whole team.** Copy the form version, items 19 to 22 and the mode as a short code; paste it on the other phones.
+- **It knows about 1,500 diagnoses and abbreviations.** "PE", "DKA", "mi", "PID" and so on go to the box they belong in, in the note and in Find. The list started from the topic names in Mess and lives in `DX_LIST` in `index.html`. It tries to skip a diagnosis that is negated, past, a relative's, a vaccine or a negative test, and it can still be caught out. Which box each one belongs in is a reading of the WHO form, and no clinician has checked it.
 - **"Other" is broken down.** Recent responses report most patients under "Other diagnosis". Stet keeps what kind (hypertension, diabetes, joint pain and so on) on the device's own tally, and tells you when one kind is common enough for the coordination cell to name items 19 to 22 after it. The WHO form still counts it as Other.
 - **Before you send.** The Report tab lists what is missing (no outcome, no relation, blank team details) before the day goes out.
 - **Patient copy.** After a save, tap Patient copy for a receipt-width slip: what happened, what was done, what happens next. It is filled only from confirmed boxes. Anything not confirmed, the medicines given and "come back if" are left as lines for a pen; Stet does not write advice. Protection boxes and the text of the note are never on it. English only, and the plain wording has not been checked by a clinician.
@@ -30,7 +31,7 @@ Open the page once with a connection. After that it works with no signal, and on
 
 - Not validated. No real raters have used it.
 - Not a medical record. The UK EMT record is paper by design.
-- The rules are English only, and they miss things. Last blind test, on 60 made-up notes by a writer (an AI) who had not seen the rules, across sex, age, event, outcome and relation (300 boxes): 235 right suggestions, 12 wrong, the rest left for the person. Those notes were then used to fix bugs, so a fair later score needs new ones. No clinician has checked the expected answers.
+- The rules are English only, and they miss things. They were scored on made-up notes by a writer (an AI) who had not seen the rules. The event box, on 100 notes covering many diagnoses, 20 of them traps such as past or negated illness: 88 right, 3 wrong, 5 rightly left blank and 4 left for the person. Sex, age, event, outcome and relation, on 60 earlier notes (300 boxes) with an earlier version: 235 right, 12 wrong, the rest left for the person. Any set used to fix the rules can't be used to score them again. No clinician has checked the expected answers.
 
 ## Files
 
